@@ -62,8 +62,7 @@
   <label for="arquivo" style="font-size:15px;color:var(--txt);font-weight:700">📄 PDF do dia</label>
   <input type="file" id="arquivo" accept="application/pdf,.pdf" style="width:100%;padding:14px;border:2px dashed var(--info);border-radius:12px;background:#0f1419;color:var(--txt);font-size:15px">
   <div id="recado" class="aviso" style="margin:8px 0">Toque no campo acima e escolha o PDF.</div>
-  <button id="btnBase" onclick="carregarBaseInicial()" style="width:100%;padding:14px;font-size:17px">Carregar as 20 unidades</button>
-<button class="sec" id="btnTeste">Testar com relatório falso</button>
+  <button class="sec" id="btnTeste">Testar com relatório falso</button>
 
   <section id="previa">
     <h2 style="margin:0 0 8px;font-size:17px">Confira antes de gravar</h2>
@@ -76,8 +75,14 @@
   <div id="lista"></div>
 
   <button class="sec" id="btnExportar">Exportar planilha (CSV)</button>
-<label style="display:block;margin-top:10px;font-weight:700">Importar base inicial:
-<input type="file" accept=".json,application/json" onchange="importarBase(this)" style="display:block;margin-top:6px"></label>
+<div id="caixaBase" style="border:2px solid #4da3ff;border-radius:12px;padding:14px;margin-top:14px">
+<b>Primeira vez aqui?</b><br>
+Falta carregar a lista das 20 unidades. É uma vez só.<br><br>
+1. Baixe o arquivo <b>Base inicial da frota</b> que a Muse mandou na conversa.<br>
+2. Toque no botão abaixo e escolha esse arquivo.<br><br>
+<label style="display:block;background:#1f6feb;color:#fff;text-align:center;padding:14px;border-radius:10px;font-weight:700;cursor:pointer">Escolher o arquivo da lista
+<input type="file" accept=".json,application/json" onchange="importarBase(this)" style="display:none"></label>
+</div>
   <button class="perigo" id="btnReset">Voltar para a base de 17/12/2026</button>
   <p class="aviso">Os dados ficam guardados neste aparelho/navegador. O PDF é lido aqui e descartado: o painel guarda só unidade, KM e data. Sem nomes de policiais. Faça a exportação de vez em quando como cópia de segurança.</p>
 </main>
@@ -119,7 +124,7 @@ function piorClasse(v){
 }
 
 function desenhar(){
-  const bb=document.getElementById("btnBase"); if(bb) bb.style.display=frota.length?"none":"block";
+  const cb=document.getElementById("caixaBase"); if(cb) cb.style.display=frota.length?"none":"block";
   const busca = (document.getElementById("busca").value||"").toUpperCase();
   let trocar=0, atencao=0, falta=0, conferir=0;
   for(const v of frota){
@@ -231,14 +236,6 @@ function aplicar(base, registros){
     }
     return item;
   });
-}
-async function carregarBaseInicial(){
-  try{
-    const doc=await firebase.firestore().collection('base').doc('inicial').get();
-    if(!doc.exists){ alert('Base ainda nao preparada. Me avisa na conversa.'); return; }
-    frota=JSON.parse(doc.data().dados).veiculos; salvar(); desenhar();
-    alert('Pronto: '+frota.length+' unidades carregadas.');
-  }catch(e){ alert('Nao consegui carregar: '+e.message); }
 }
 function importarBase(input){
   const f=input.files[0]; if(!f) return;
