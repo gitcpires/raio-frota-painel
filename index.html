@@ -71,6 +71,12 @@
   </section>
 
   <input type="search" id="busca" placeholder="Buscar por prefixo ou placa">
+  <div id="filtros" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+    <button class="sec filtro" data-filtro="Todas" style="flex:1">Todas</button>
+    <button class="sec filtro" data-filtro="Operacional" style="flex:1">Operacionais</button>
+    <button class="sec filtro" data-filtro="Cautelada" style="flex:1">Cauteladas</button>
+    <button class="sec filtro" data-filtro="ADM" style="flex:1">ADM</button>
+  </div>
   <div id="lista"></div>
 
   <button class="sec" id="btnExportar">Exportar planilha (CSV)</button>
@@ -130,6 +136,7 @@ function corrigirBase(){
   }
   if(mudou) salvar();
 }
+let filtroEtiqueta="Todas";
 function desenhar(){
   corrigirBase();
   const cb=document.getElementById("caixaBase"); if(cb) cb.style.display=frota.length?"none":"block";
@@ -144,12 +151,13 @@ function desenhar(){
   }
   nTrocar.textContent=trocar; nAtencao.textContent=atencao; nFalta.textContent=falta; nConferir.textContent=conferir;
   lista.innerHTML = frota
+    .filter(v=>filtroEtiqueta==="Todas" || (filtroEtiqueta==="Cautelada" ? (v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM") : filtroEtiqueta==="ADM" ? (v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM") : (v.etiqueta||"Operacional")===filtroEtiqueta))
     .filter(v=>!busca || v.prefixo.includes(busca) || v.placa.replace(" ","").includes(busca.replace(" ","")))
     .map(v=>{
       const oleo=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo);
       const filtro=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
       return `<article class="card ${piorClasse(v)}">
-        <div class="topo"><div><div class="prefixo">${v.prefixo}</div><div class="placa">${v.placa} · ${v.tipo} <span class="tag ${v.etiqueta==="ADM"?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${v.etiqueta||"Operacional"}${v.etiqueta==="Cautelada"&&v.cautelado_nome?" · "+v.cautelado_nome:""}</span></div></div>
+        <div class="topo"><div><div class="prefixo">${v.prefixo}</div><div class="placa">${v.placa} · ${v.tipo} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${v.etiqueta||"Operacional"}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+v.cautelado_nome:""}</span></div></div>
         <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${v.status_dia}</div></div></div>
         ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${v.motivo}</div>`:""}
         <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
@@ -159,7 +167,7 @@ function desenhar(){
             ${["XT660","Africa Twin","Falcon","VTR"].map(t=>`<option ${v.tipo===t?"selected":""}>${t}</option>`).join("")}
           </select>
           <label>Etiqueta</label><select id="etq-${v.prefixo}" style="width:100%;padding:10px;font-size:15px">
-            ${["Operacional","ADM","Cautelada"].map(e=>`<option ${v.etiqueta===e?"selected":""}>${e}</option>`).join("")}
+            ${["Operacional","ADM","Cautelada","Cautelada/ADM"].map(e=>`<option ${v.etiqueta===e?"selected":""}>${e}</option>`).join("")}
           </select>
           <label>Nome curto de quem está com ela (se cautelada)</label><input type="text" id="nome-${v.prefixo}" value="${v.cautelado_nome||""}" placeholder="Nome curto">
           <label>KM atual</label><input type="number" id="km-${v.prefixo}" value="${v.km_atual??""}">
@@ -270,9 +278,14 @@ function aplicarCauteladas(base, cauteladas){
   if(!Object.keys(cauteladas).length) return base;
   return base.map(v=>{
     const item=Object.assign({},v);
-    if(item.etiqueta_manual) return item;
     if(Object.prototype.hasOwnProperty.call(cauteladas,item.prefixo)){
-      item.etiqueta="Cautelada"; item.cautelado_nome=cauteladas[item.prefixo]||item.cautelado_nome||"";
+      if(item.etiqueta==="ADM"||item.etiqueta==="Cautelada/ADM") item.etiqueta="Cautelada/ADM";
+      else if(!item.etiqueta_manual) item.etiqueta="Cautelada";
+      if(!item.etiqueta_manual||item.etiqueta==="Cautelada/ADM") item.cautelado_nome=cauteladas[item.prefixo]||item.cautelado_nome||"";
+    }else if(item.etiqueta_manual){
+      return item;
+    }else if(item.etiqueta==="Cautelada/ADM"){
+      item.etiqueta="ADM"; item.cautelado_nome="";
     }else if(item.etiqueta==="Cautelada"){
       item.etiqueta="Operacional"; item.cautelado_nome="";
     }
@@ -316,7 +329,7 @@ function mostrarPrevia(nova,antes){ previaAntes=antes||frota;
   const linhas=nova.map((v,i)=>{
     const antes=(previaAntes&&previaAntes[i])?previaAntes[i].km_atual:null;
     const cor=v.status_dia==="Conferir"?' style="color:#ff9a9a;font-weight:700"':"";
-    return `<tr${cor}><td>${v.prefixo}</td><td>${fmt(antes)} → <b>${fmt(v.km_atual)}</b></td><td>${v.status_dia}${v.etiqueta==="Cautelada"?"<br><small>Cautelada"+(v.cautelado_nome?" · "+v.cautelado_nome:"")+"</small>":""}${v.motivo?"<br><small>"+v.motivo+"</small>":""}</td></tr>`;
+    return `<tr${cor}><td>${v.prefixo}</td><td>${fmt(antes)} → <b>${fmt(v.km_atual)}</b></td><td>${v.status_dia}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")?"<br><small>"+v.etiqueta+(v.cautelado_nome?" · "+v.cautelado_nome:"")+"</small>":""}${v.motivo?"<br><small>"+v.motivo+"</small>":""}</td></tr>`;
   }).join("");
   previaCorpo.innerHTML=(erros?`<p style="color:#ff9a9a;font-weight:700">⚠️ ${erros} erro(s) para conferir. Essas unidades não serão atualizadas.</p>`:"")+"<table>"+linhas+"</table>";
   document.getElementById("previa").style.display="block";
@@ -356,6 +369,9 @@ const TEXTO_TESTE = [
 
 if(typeof document!=="undefined"){
   document.getElementById("busca").addEventListener("input",desenhar);
+  document.querySelectorAll(".filtro").forEach(b=>b.onclick=()=>{ filtroEtiqueta=b.dataset.filtro;
+    document.querySelectorAll(".filtro").forEach(x=>x.style.outline=x===b?"3px solid #4da3ff":"");
+    desenhar(); });
   const recado=document.getElementById("recado");
   document.getElementById("arquivo").addEventListener("change",async e=>{
     const f=e.target.files[0];
