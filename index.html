@@ -75,6 +75,8 @@
   <div id="lista"></div>
 
   <button class="sec" id="btnExportar">Exportar planilha (CSV)</button>
+<label style="display:block;margin-top:10px;font-weight:700">Importar base inicial:
+<input type="file" accept=".json,application/json" onchange="importarBase(this)" style="display:block;margin-top:6px"></label>
   <button class="perigo" id="btnReset">Voltar para a base de 17/12/2026</button>
   <p class="aviso">Os dados ficam guardados neste aparelho/navegador. O PDF é lido aqui e descartado: o painel guarda só unidade, KM e data. Sem nomes de policiais. Faça a exportação de vez em quando como cópia de segurança.</p>
 </main>
@@ -228,6 +230,13 @@ function aplicar(base, registros){
     return item;
   });
 }
+function importarBase(input){
+  const f=input.files[0]; if(!f) return;
+  f.text().then(t=>{
+    const d=JSON.parse(t); frota=d.veiculos||d; salvar(); desenhar();
+    alert('Base importada: '+frota.length+' unidades.');
+  }).catch(()=>alert('Nao consegui importar esse arquivo.'));
+}
 function mostrarPrevia(nova){
   previa=nova;
   const erros=nova.filter(v=>v.status_dia==="Conferir").length;
@@ -292,7 +301,10 @@ if(typeof document!=="undefined"){
     }
     e.target.value="";
   });
-  document.getElementById("btnTeste").onclick=()=>mostrarPrevia(aplicar(frota, lerRegistros(TEXTO_TESTE)));
+  document.getElementById("btnTeste").onclick=()=>{
+    if(!frota.length){ alert("Primeiro importe a base inicial, logo abaixo. Sem a base o teste nao tem unidades para mostrar."); return; }
+    mostrarPrevia(aplicar(frota, lerRegistros(TEXTO_TESTE)));
+  };
   document.getElementById("btnConfirmar").onclick=()=>{
     if(!previa) return;
     frota=previa; previa=null;
