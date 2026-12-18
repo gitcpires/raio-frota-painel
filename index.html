@@ -62,7 +62,8 @@
   <label for="arquivo" style="font-size:15px;color:var(--txt);font-weight:700">📄 PDF do dia</label>
   <input type="file" id="arquivo" accept="application/pdf,.pdf" style="width:100%;padding:14px;border:2px dashed var(--info);border-radius:12px;background:#0f1419;color:var(--txt);font-size:15px">
   <div id="recado" class="aviso" style="margin:8px 0">Toque no campo acima e escolha o PDF.</div>
-  <button class="sec" id="btnTeste">Testar com relatório falso</button>
+  <button id="btnBase" onclick="carregarBaseInicial()" style="width:100%;padding:14px;font-size:17px">Carregar as 20 unidades</button>
+<button class="sec" id="btnTeste">Testar com relatório falso</button>
 
   <section id="previa">
     <h2 style="margin:0 0 8px;font-size:17px">Confira antes de gravar</h2>
@@ -118,6 +119,7 @@ function piorClasse(v){
 }
 
 function desenhar(){
+  const bb=document.getElementById("btnBase"); if(bb) bb.style.display=frota.length?"none":"block";
   const busca = (document.getElementById("busca").value||"").toUpperCase();
   let trocar=0, atencao=0, falta=0, conferir=0;
   for(const v of frota){
@@ -229,6 +231,14 @@ function aplicar(base, registros){
     }
     return item;
   });
+}
+async function carregarBaseInicial(){
+  try{
+    const doc=await firebase.firestore().collection('base').doc('inicial').get();
+    if(!doc.exists){ alert('Base ainda nao preparada. Me avisa na conversa.'); return; }
+    frota=JSON.parse(doc.data().dados).veiculos; salvar(); desenhar();
+    alert('Pronto: '+frota.length+' unidades carregadas.');
+  }catch(e){ alert('Nao consegui carregar: '+e.message); }
 }
 function importarBase(input){
   const f=input.files[0]; if(!f) return;
