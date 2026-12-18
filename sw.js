@@ -1,7 +1,7 @@
 // Painel da Frota - service worker
 // Cache so dos arquivos do proprio painel. Dados/login (Firebase) nunca entram no cache.
 const CACHE = "painel-frota-v1";
-const ARQUIVOS = ["./", "./index.html", "./config.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./icon.svg", "./icon-maskable.svg"];
+const ARQUIVOS = ["./", "./index.html", "./config.js", "./manifest.webmanifest", "./icon.svg", "./icon-maskable.svg"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
 });
