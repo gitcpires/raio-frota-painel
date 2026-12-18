@@ -29,6 +29,13 @@
   #previa{display:none;background:#14202b;border:1px solid var(--info);border-radius:12px;padding:12px;margin:12px 0}
   #previa table{width:100%;border-collapse:collapse;font-size:14px} #previa td{padding:6px 4px;border-bottom:1px solid var(--line)}
   .aviso{color:var(--mut);font-size:13px;line-height:1.45}
+  .lixo{background:none;color:var(--mut);width:auto;padding:2px 6px;margin:0;font-size:15px;opacity:.55}
+  .lixo:active{opacity:1}
+  .editavel{background:#0f1419;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
+  .editavel input[type=text],.editavel input[type=number],.editavel select{width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:#0c1015;color:var(--txt);font-size:15px}
+  #previaCriacao{display:none;background:#14202b;border:1px solid var(--info);border-radius:12px;padding:12px;margin:12px 0}
+  #formAdicionar{display:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+  #formAdicionar input[type=text],#formAdicionar input[type=number],#formAdicionar select{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:#0f1419;color:var(--txt);font-size:16px}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -70,6 +77,29 @@
     <button class="sec" id="btnCancelar">Cancelar</button>
   </section>
 
+  <section id="previaCriacao">
+    <h2 style="margin:0 0 8px;font-size:17px">Confira e corrija a lista</h2>
+    <p class="aviso">Achei estes veículos no PDF inteiro, sem repetir. Corrija o que precisar. KM em branco é porque não achei KM dele no arquivo. Só vira sua lista depois que você confirmar.</p>
+    <div id="previaCriacaoCorpo"></div>
+    <button id="btnConfirmarCriacao">Confirmar e criar minha lista</button>
+    <button class="sec" id="btnCancelarCriacao">Cancelar</button>
+  </section>
+
+  <button class="sec" id="btnAdicionar">➕ Adicionar veículo</button>
+  <section id="formAdicionar">
+    <b>Adicionar veículo na mão</b>
+    <label>Prefixo (ex.: MR 9999 ou VTRA 999)</label><input type="text" id="novoPrefixo" placeholder="MR 9999">
+    <label>Placa</label><input type="text" id="novaPlaca" placeholder="ABC 1D23">
+    <div class="dois">
+      <div><label>Tipo</label><select id="novoTipo"><option>XT660</option><option>Africa Twin</option><option>Falcon</option><option>VTR</option></select></div>
+      <div><label>Etiqueta</label><select id="novaEtiqueta"><option>Operacional</option><option>ADM</option><option>Cautelada</option><option>Cautelada/ADM</option></select></div>
+    </div>
+    <label>Nome curto de quem está com ela (se cautelada)</label><input type="text" id="novoNome" placeholder="Nome curto">
+    <label>KM atual (pode deixar em branco)</label><input type="number" id="novoKm">
+    <button id="btnSalvarNovo">Salvar veículo</button>
+    <button class="sec" id="btnCancelarNovo">Cancelar</button>
+  </section>
+
   <input type="search" id="busca" placeholder="Buscar por prefixo ou placa">
   <div id="filtros" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
     <button class="sec filtro" data-filtro="Todas" style="flex:1">Todas</button>
@@ -82,9 +112,11 @@
   <button class="sec" id="btnExportar">Exportar planilha (CSV)</button>
 <div id="caixaBase" style="border:2px solid #4da3ff;border-radius:12px;padding:14px;margin-top:14px">
 <b>Primeira vez aqui?</b><br>
-Falta carregar a lista das 20 unidades. É uma vez só.<br><br>
-1. Baixe o arquivo <b>Base inicial da frota</b> que a Muse mandou na conversa.<br>
-2. Toque no botão abaixo e escolha esse arquivo.<br><br>
+Crie a lista das suas unidades. É uma vez só.<br><br>
+<button id="btnCriarPdf" style="font-size:17px;padding:15px">📄 Criar minha lista pelo PDF</button>
+<input type="file" id="arquivoCriar" accept="application/pdf,.pdf" style="display:none">
+<div class="aviso">Escolha um relatório em PDF. O painel lê o arquivo inteiro, junta prefixo, placa e KM sem repetir veículo, e mostra para você conferir e corrigir antes de confirmar.</div>
+<br>Ou, se você já tem o arquivo da lista:<br><br>
 <label style="display:block;background:#1f6feb;color:#fff;text-align:center;padding:14px;border-radius:10px;font-weight:700;cursor:pointer">Escolher o arquivo da lista
 <input type="file" onchange="importarBase(this)" style="display:block;width:100%;margin-top:10px;padding:12px;font-size:15px"></label>
 </div>
@@ -111,6 +143,7 @@ function salvar(){ try{ localStorage.setItem(CHAVE, JSON.stringify(frota)); }cat
   if(window._docFrota) window._docFrota.set({veiculos:frota, atualizado:new Date().toISOString()}).catch(()=>{});
 }
 function fmt(n){ return n==null ? "—" : n.toLocaleString("pt-BR"); }
+function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 
 function alerta(v, campo, intervalo){
   if(v.km_atual==null) return {classe:"mut", texto:"Sem leitura"};
@@ -133,6 +166,8 @@ function corrigirBase(){
   let mudou=false;
   for(const v of frota){
     if(!v.etiqueta){ v.etiqueta="Operacional"; mudou=true; }
+    if(!PARAMS[v.tipo]){ v.tipo="XT660"; mudou=true; }
+    if(v.placa==null){ v.placa=""; mudou=true; }
   }
   if(mudou) salvar();
 }
@@ -158,7 +193,8 @@ function desenhar(){
       const filtro=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
       return `<article class="card ${piorClasse(v)}">
         <div class="topo"><div><div class="prefixo">${v.prefixo}</div><div class="placa">${v.placa} · ${v.tipo} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${v.etiqueta||"Operacional"}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+v.cautelado_nome:""}</span></div></div>
-        <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${v.status_dia}</div></div></div>
+        <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${v.status_dia}</div></div>
+        <button class="lixo" title="Excluir veículo" aria-label="Excluir ${esc(v.prefixo)}" onclick="excluirVeiculo('${esc(v.prefixo)}')">🗑️</button></div>
         ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${v.motivo}</div>`:""}
         <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
         <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span></div>
@@ -315,6 +351,189 @@ function aplicar(base, registros){
     return item;
   });
 }
+/* ===== Criar a lista lendo o PDF por completo (só na primeira vez) =====
+   Varre o arquivo inteiro, mas cada veículo entra UMA vez só: prefixo é a
+   chave e a placa também evita repetição. As informações do mesmo veículo
+   vindas de partes diferentes (cauteladas, operacional, tabela de KM,
+   menção solta) são juntadas. Menção solta fora da relação/tabela só entra
+   se tiver prefixo + placa juntos, para não pegar número errado. */
+function normalizarPrefixo(tipoPrefixo, numero){
+  const p=String(tipoPrefixo).toUpperCase();
+  return (p==="MR" ? "MR" : "VTRA")+" "+numero;
+}
+function criarListaDoTexto(texto){
+  const registros=lerRegistros(texto);          // KM da tabela dos turnos
+  const cauteladas=lerCauteladas(texto);        // prefixo -> nome curto
+  const porPrefixo={}, porPlaca={}, ordem=[];
+  function pegar(prefixo, placa){
+    let v=porPrefixo[prefixo];
+    if(!v && placa && porPlaca[placa]) v=porPlaca[placa];   // mesma placa, prefixo escrito de outro jeito
+    if(!v){
+      v={prefixo:prefixo, placa:placa||"", tipo:prefixo.indexOf("VTRA")===0?"VTR":"XT660",
+         etiqueta:"Operacional", cautelado_nome:"", km_atual:null,
+         ultimo_oleo_km:null, ultimo_filtro_km:null, status_dia:"Falta atualizar"};
+      ordem.push(v);
+    }
+    porPrefixo[prefixo]=v;
+    if(placa){ if(!v.placa) v.placa=placa; porPlaca[placa]=v; }
+    return v;
+  }
+  const reVeiculo=/\b(VTRA|VTR|MR)\s*-?\s*(\d{3,4})\b/gi;
+  const rePlaca=/\b([A-Z]{3})[\s-]?(\d[A-Z0-9]\d{2}|\d{4})\b/;
+  let tipoSecao=null, emCauteladas=false;
+  for(const linhaBruta of texto.split(/\r?\n/)){
+    const linha=linhaBruta.replace(/\s+/g," ").trim();
+    if(!linha) continue;
+    const mai=linha.toUpperCase();
+    // contexto da seção, para inferir tipo e cautelada
+    if(/CAUTELADAS/.test(mai)) emCauteladas=true;
+    else if(/SERVI[ÇC]O OPERACIONAL|TURNO|III\s+PARTE/.test(mai)) emCauteladas=false;
+    if(/TURNO|III\s+PARTE/.test(mai)) tipoSecao=null;
+    if(/AFRICA\s*TWIN|CRF\s*1000/.test(mai)) tipoSecao="Africa Twin";
+    else if(/FALCON/.test(mai)) tipoSecao="Falcon";
+    else if(/XT\s*660/.test(mai)) tipoSecao="XT660";
+    else if(/\bVTRA?\b/.test(mai) && !/\d{3,4}/.test(mai)) tipoSecao="VTR";
+    const achados=[]; let m; reVeiculo.lastIndex=0;
+    while((m=reVeiculo.exec(linha))!==null) achados.push(m);
+    achados.forEach((mm,idx)=>{
+      // a placa é a que vem depois deste prefixo, antes do próximo veículo da linha
+      const fim=idx+1<achados.length ? achados[idx+1].index : linha.length;
+      const mp=rePlaca.exec(linha.slice(mm.index,fim).toUpperCase());
+      if(!mp) return;                   // menção solta sem placa não cria veículo
+      const placa=mp[1]+" "+mp[2];
+      const prefixo=normalizarPrefixo(mm[1],mm[2]);
+      const v=pegar(prefixo,placa);
+      if(tipoSecao && !v._tipoDaSecao && prefixo.indexOf("MR")===0){ v.tipo=tipoSecao; v._tipoDaSecao=true; }
+      if(prefixo.indexOf("VTRA")===0) v.tipo="VTR";
+      if(emCauteladas && v.etiqueta==="Operacional") v.etiqueta="Cautelada";
+    });
+  }
+  // cauteladas: marca etiqueta e nome curto, mesmo se a linha não tinha placa
+  for(const prefixo of Object.keys(cauteladas)){
+    const v=pegar(prefixo,"");
+    if(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM") v.etiqueta="Cautelada/ADM";
+    else v.etiqueta="Cautelada";
+    if(cauteladas[prefixo]) v.cautelado_nome=cauteladas[prefixo];
+  }
+  // KM da tabela dos turnos (Turno B vale mais que o A); sem KM fica em branco
+  for(const prefixo of Object.keys(registros)){
+    const turnos=registros[prefixo];
+    const escolhido=turnos.B?"B":(turnos.A?"A":null);
+    if(!escolhido) continue;
+    const v=pegar(prefixo,"");
+    const r=turnos[escolhido];
+    v.km_atual=r.final;
+    if(r.inicial+r.rodado!==r.final){
+      v.status_dia="Conferir";
+      v.motivo="ERRO: a conta não fecha. "+fmt(r.inicial)+" + "+fmt(r.rodado)+" = "+fmt(r.inicial+r.rodado)+", mas o KM final lido foi "+fmt(r.final)+".";
+    }else{
+      v.status_dia="Atualizado (Turno "+escolhido+")";
+    }
+  }
+  ordem.forEach(v=>delete v._tipoDaSecao);
+  return ordem.sort((a,b)=>{
+    const va=a.prefixo.indexOf("VTRA")===0?0:1, vb=b.prefixo.indexOf("VTRA")===0?0:1;
+    if(va!==vb) return va-vb;
+    return (parseInt(a.prefixo.replace(/\D/g,""),10)||0)-(parseInt(b.prefixo.replace(/\D/g,""),10)||0);
+  });
+}
+
+let previaCriacao=null;
+function desenharPreviaCriacao(){
+  const corpo=document.getElementById("previaCriacaoCorpo");
+  corpo.innerHTML=previaCriacao.map((v,i)=>`
+    <div class="editavel">
+      <div class="topo"><b>${esc(v.prefixo)}</b>
+      <button class="lixo" title="Tirar da lista" aria-label="Tirar ${esc(v.prefixo)} da lista" onclick="removerDaPrevia(${i})">🗑️</button></div>
+      <div class="dois">
+        <div><label>Prefixo</label><input type="text" data-i="${i}" data-campo="prefixo" value="${esc(v.prefixo)}"></div>
+        <div><label>Placa</label><input type="text" data-i="${i}" data-campo="placa" value="${esc(v.placa)}"></div>
+      </div>
+      <div class="dois">
+        <div><label>Tipo</label><select data-i="${i}" data-campo="tipo">
+          ${["XT660","Africa Twin","Falcon","VTR"].map(t=>`<option ${v.tipo===t?"selected":""}>${t}</option>`).join("")}
+        </select></div>
+        <div><label>Etiqueta</label><select data-i="${i}" data-campo="etiqueta">
+          ${["Operacional","ADM","Cautelada","Cautelada/ADM"].map(e=>`<option ${v.etiqueta===e?"selected":""}>${e}</option>`).join("")}
+        </select></div>
+      </div>
+      <label>Nome curto (se cautelada)</label><input type="text" data-i="${i}" data-campo="cautelado_nome" value="${esc(v.cautelado_nome||"")}">
+      <label>KM atual (em branco se não achou no PDF)</label><input type="number" data-i="${i}" data-campo="km_atual" value="${v.km_atual==null?"":v.km_atual}">
+      ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${esc(v.motivo)}</div>`:""}
+    </div>`).join("") || '<p class="aviso">Nenhum veículo na lista. Cancele e tente outro PDF, ou adicione na mão.</p>';
+  corpo.querySelectorAll("[data-campo]").forEach(el=>{
+    el.addEventListener("input",()=>{
+      const v=previaCriacao[Number(el.dataset.i)], campo=el.dataset.campo;
+      if(campo==="km_atual") v.km_atual=el.value.trim()===""?null:parseInt(el.value,10);
+      else v[campo]=el.value;
+    });
+  });
+}
+function mostrarPreviaCriacao(listaNova){
+  previaCriacao=listaNova;
+  desenharPreviaCriacao();
+  const sec=document.getElementById("previaCriacao");
+  sec.style.display="block";
+  sec.scrollIntoView({behavior:"smooth"});
+}
+function removerDaPrevia(i){
+  const v=previaCriacao[i]; if(!v) return;
+  if(!confirm("Tirar "+v.prefixo+" da lista?")) return;
+  if(!confirm("Tem certeza? Ele não vai entrar na sua lista.")) return;
+  previaCriacao.splice(i,1);
+  desenharPreviaCriacao();
+}
+function confirmarCriacao(){
+  if(!previaCriacao || !previaCriacao.length){ alert("A lista está vazia, nada foi gravado."); return; }
+  const vistos={};
+  for(const v of previaCriacao){
+    v.prefixo=String(v.prefixo||"").trim().toUpperCase().replace(/\s+/g," ");
+    v.placa=String(v.placa||"").trim().toUpperCase();
+    v.cautelado_nome=String(v.cautelado_nome||"").trim();
+    if(!v.prefixo){ alert("Tem veículo sem prefixo. Corrija antes de confirmar."); return; }
+    if(vistos[v.prefixo]){ alert("O prefixo "+v.prefixo+" está repetido. Corrija ou tire um deles antes de confirmar."); return; }
+    vistos[v.prefixo]=true;
+    if(v.km_atual!=null && v.status_dia==="Falta atualizar") v.status_dia="Atualizado manual";
+    v.etiqueta_manual=true;
+  }
+  frota=previaCriacao; previaCriacao=null;
+  document.getElementById("previaCriacao").style.display="none";
+  salvar(); desenhar();
+  alert("Lista criada com "+frota.length+" veículo(s).");
+}
+
+/* ===== Adicionar na mão e excluir (lixeirinha com dupla confirmação) ===== */
+function adicionarVeiculo(){
+  const prefixo=document.getElementById("novoPrefixo").value.trim().toUpperCase().replace(/\s+/g," ");
+  if(!prefixo){ alert("Escreva o prefixo do veículo."); return; }
+  if(frota.some(v=>v.prefixo.toUpperCase()===prefixo)){
+    alert("Já existe um veículo com o prefixo "+prefixo+". Não adicionei de novo para não repetir.");
+    return;
+  }
+  const kmTxt=document.getElementById("novoKm").value.trim();
+  frota.push({
+    prefixo:prefixo,
+    placa:document.getElementById("novaPlaca").value.trim().toUpperCase(),
+    tipo:document.getElementById("novoTipo").value,
+    etiqueta:document.getElementById("novaEtiqueta").value,
+    cautelado_nome:document.getElementById("novoNome").value.trim(),
+    etiqueta_manual:true,
+    km_atual:kmTxt===""?null:parseInt(kmTxt,10),
+    ultimo_oleo_km:null, ultimo_filtro_km:null,
+    status_dia:kmTxt===""?"Falta atualizar":"Atualizado manual"
+  });
+  document.getElementById("formAdicionar").style.display="none";
+  ["novoPrefixo","novaPlaca","novoNome","novoKm"].forEach(id=>document.getElementById(id).value="");
+  salvar(); desenhar();
+  alert(prefixo+" entrou na lista.");
+}
+function excluirVeiculo(prefixo){
+  if(!confirm("Excluir "+prefixo+"?")) return;
+  if(!confirm("Tem certeza? Isso apaga o veículo e o histórico dele.")) return;
+  frota=frota.filter(v=>v.prefixo!==prefixo);
+  salvar(); desenhar();
+}
+
 function importarBase(input){
   const f=input.files[0]; if(!f) return;
   f.text().then(t=>{
@@ -390,7 +609,37 @@ if(typeof document!=="undefined"){
     }
     e.target.value="";
   });
-  document.getElementById("btnCarregarKm").onclick=()=>{ if(!frota.length){ alert("Primeiro importe a lista das unidades, logo abaixo."); return; } document.getElementById("arquivo").click(); };
+  document.getElementById("btnCarregarKm").onclick=()=>{ if(!frota.length){ alert("Primeiro crie a lista das suas unidades, logo abaixo: pelo PDF ou pelo arquivo da lista."); return; } document.getElementById("arquivo").click(); };
+  document.getElementById("btnCriarPdf").onclick=()=>document.getElementById("arquivoCriar").click();
+  document.getElementById("arquivoCriar").addEventListener("change",async e=>{
+    const f=e.target.files[0];
+    if(!f) return;
+    recado.textContent="Lendo "+f.name+" por completo...";
+    try{
+      const texto=await textoDoPdf(f);
+      const listaNova=criarListaDoTexto(texto);
+      recado.textContent=listaNova.length
+        ? "PDF lido por completo. Achei "+listaNova.length+" veículo(s), sem repetir. Confira e corrija abaixo antes de confirmar."
+        : "PDF lido, mas não achei nenhum veículo com prefixo e placa. Pode ser PDF escaneado como foto ou formato diferente.";
+      if(listaNova.length) mostrarPreviaCriacao(listaNova);
+    }catch(err){
+      recado.textContent="Não consegui ler esse PDF: "+err.message;
+    }
+    e.target.value="";
+  });
+  document.getElementById("btnConfirmarCriacao").onclick=confirmarCriacao;
+  document.getElementById("btnCancelarCriacao").onclick=()=>{
+    previaCriacao=null;
+    document.getElementById("previaCriacao").style.display="none";
+    recado.textContent="Criação cancelada. Nada foi gravado.";
+  };
+  document.getElementById("btnAdicionar").onclick=()=>{
+    const form=document.getElementById("formAdicionar");
+    form.style.display=form.style.display==="block"?"none":"block";
+    if(form.style.display==="block") form.scrollIntoView({behavior:"smooth"});
+  };
+  document.getElementById("btnSalvarNovo").onclick=adicionarVeiculo;
+  document.getElementById("btnCancelarNovo").onclick=()=>{ document.getElementById("formAdicionar").style.display="none"; };
   document.getElementById("btnConfirmar").onclick=()=>{
     if(!previa) return;
     if(previaExemplo){ alert("Isso e so um exemplo, nada foi gravado."); previa=null; previaExemplo=false; document.getElementById("previa").style.display="none"; return; }
