@@ -408,12 +408,35 @@ function desenharFicha(){
     <label>Nome da oficina</label><input type="text" id="servOficina" placeholder="Oficina">
     <button onclick="registrarServico()">Salvar serviço na linha do tempo</button>
     <h2 style="font-size:17px;margin:18px 0 4px">Linha do tempo</h2>
+    <button class="sec" onclick="exportarVeiculo()">Exportar este veículo (CSV com serviços)</button>
     ${hist.length ? hist.map(r=>`
       <div class="registro"><div class="topo"><div class="quando">${esc(fmtData(r.data))}${r.km!=null?" · "+fmt(r.km)+" km":""}${r.oficina?" · "+esc(r.oficina):""}</div>
       <button class="lixo" title="Apagar registro" aria-label="Apagar registro" onclick="excluirRegistro('${esc(r.id||"")}')">🗑️</button></div>
       <div class="texto">${r.tipo==="oleo"?"🛢️ ":r.tipo==="filtro"?"🔧 ":""}${esc(r.texto)}</div></div>`).join("")
       : '<p class="aviso">Nenhum serviço registrado ainda. Trocas de óleo e filtro salvas pelos botões entram aqui sozinhas.</p>'}
   `;
+}
+function csvCel(x){ const s=x==null?"":String(x);
+  return /[";\n\r]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; }
+function exportarVeiculo(){
+  const v=frota.find(x=>x.prefixo===fichaPrefixo); if(!v) return;
+  const hist=(v.historico||[]).slice().sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) || String(b.criado||"").localeCompare(String(a.criado||"")));
+  const linhas=[
+    ["prefixo",v.prefixo],["placa",v.placa],["tipo",v.tipo],
+    ["etiqueta",v.etiqueta||"Operacional"],
+    ["nome_curto_cautelada",v.cautelado_nome||""],
+    ["km_atual",v.km_atual??""],["data_documento_km",fmtData(v.doc_data)],
+    ["ultima_troca_oleo_km",v.ultimo_oleo_km??""],
+    ["ultima_troca_filtro_km",v.ultimo_filtro_km??""],
+    ["cartao_abastecimento",v.cartao_abastecimento||""],
+    [],["data","km","servico","oficina"],
+    ...hist.map(r=>[fmtData(r.data),r.km??"",r.texto||"",r.oficina||""])
+  ];
+  const csv="\ufeff"+linhas.map(l=>l.map(csvCel).join(";")).join("\r\n");
+  const nome="veiculo-"+String(v.prefixo).replace(/[^A-Za-z0-9]+/g,"")+".csv";
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  a.download=nome; a.click(); URL.revokeObjectURL(a.href);
 }
 function salvarCartao(){
   const v=frota.find(x=>x.prefixo===fichaPrefixo); if(!v) return;
