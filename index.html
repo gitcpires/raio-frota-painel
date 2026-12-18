@@ -315,6 +315,47 @@ if(typeof document!=="undefined"){
   };
   desenhar();
 }
+
+// ---- Login e nuvem (Firebase) ----
+(function(){
+  const recado=document.getElementById('login-recado');
+  if(!window.FIREBASE_CONFIG || !window.FIREBASE_CONFIG.apiKey){
+    recado.textContent='Falta a configuracao do Firebase.'; return;
+  }
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+  const auth=firebase.auth(), db=firebase.firestore();
+  document.getElementById('btn-entrar').onclick=async()=>{
+    recado.textContent='Entrando...';
+    try{
+      await auth.signInWithEmailAndPassword(
+        document.getElementById('login-email').value.trim(),
+        document.getElementById('login-senha').value);
+    }catch(e){ recado.textContent='Nao entrou: '+(e.code||e.message); }
+  };
+  document.getElementById('btn-criar').onclick=async()=>{
+    recado.textContent='Criando sua conta...';
+    try{
+      await auth.createUserWithEmailAndPassword(
+        document.getElementById('login-email').value.trim(),
+        document.getElementById('login-senha').value);
+    }catch(e){ recado.textContent='Nao deu para criar: '+(e.code||e.message); }
+  };
+  auth.onAuthStateChanged(async(user)=>{
+    if(!user) return;
+    document.getElementById('tela-login').style.display='none';
+    document.getElementById('app').style.display='block';
+    window._docFrota=db.collection('usuarios').doc(user.uid).collection('frota').doc('dados');
+    try{
+      const snap=await window._docFrota.get();
+      if(snap.exists && snap.data().veiculos && snap.data().veiculos.length){
+        frota=snap.data().veiculos;
+        try{ localStorage.setItem(CHAVE, JSON.stringify(frota)); }catch(e){}
+        desenhar();
+      }else if(frota.length){ salvar(); }
+    }catch(e){}
+  });
+})();
+
 </script>
 </div>
 </body>
