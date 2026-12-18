@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Frota RAIO Horizonte — KM, Óleo e Filtro</title>
+<title>Painel da Frota — KM, Óleo e Filtro</title>
 <style>
   :root{--bg:#101418;--card:#1a2129;--txt:#eef3f7;--mut:#9fb0bd;--ok:#2e9e5b;--warn:#e0a100;--bad:#d64545;--info:#3a7bd5;--line:#2a3540}
   *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
@@ -55,7 +55,7 @@
 <div id="app" style="display:none">
 
 <header>
-  <h1>Frota RAIO Horizonte</h1>
+  <h1>Painel da Frota</h1>
   <div class="sub">KM, óleo e filtro — sem IA, só regras fixas</div>
 </header>
 <main>
@@ -120,8 +120,7 @@ Crie a lista das suas unidades. É uma vez só.<br><br>
 <label style="display:block;background:#1f6feb;color:#fff;text-align:center;padding:14px;border-radius:10px;font-weight:700;cursor:pointer">Escolher o arquivo da lista
 <input type="file" onchange="importarBase(this)" style="display:block;width:100%;margin-top:10px;padding:12px;font-size:15px"></label>
 </div>
-  <button class="perigo" id="btnReset">Voltar para a base de 17/12/2026</button>
-  <p class="aviso">Os dados ficam guardados neste aparelho/navegador. O PDF é lido aqui e descartado: o painel guarda só unidade, KM e data. Sem nomes de policiais. Faça a exportação de vez em quando como cópia de segurança.</p>
+  <p class="aviso">Os dados ficam guardados na sua conta (login), então você acessa de outro celular ou PC com o mesmo e-mail e senha. O PDF é lido aqui e descartado: o painel guarda só unidade, KM e data. Sem nomes de policiais. Faça a exportação de vez em quando como cópia de segurança.</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -656,10 +655,6 @@ if(typeof document!=="undefined"){
     const a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob(["\ufeff"+cab+corpo],{type:"text/csv;charset=utf-8"}));
     a.download="frota-raio.csv"; a.click(); URL.revokeObjectURL(a.href);
-  };
-  document.getElementById("btnReset").onclick=()=>{
-    if(!confirm("Voltar para a base de 17/12/2026? As edições feitas aqui serão apagadas.")) return;
-    frota=JSON.parse(JSON.stringify(BASE)); salvar(); desenhar();
   };
   desenhar();
 }
