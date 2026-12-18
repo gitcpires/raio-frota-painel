@@ -126,9 +126,7 @@ function piorClasse(v){
 function corrigirBase(){
   let mudou=false;
   for(const v of frota){
-    if(v.prefixo==="MR 7013"){ if(v.tipo!=="Falcon"){v.tipo="Falcon";mudou=true;} if(v.etiqueta!=="ADM"){v.etiqueta="ADM";mudou=true;} }
-    else if(!v.etiqueta){ v.etiqueta="Operacional"; mudou=true; }
-    if(v.prefixo==="MR 2137" && !v.etiqueta_manual && v.etiqueta!=="Cautelada"){ v.etiqueta="Cautelada"; mudou=true; }
+    if(!v.etiqueta){ v.etiqueta="Operacional"; mudou=true; }
   }
   if(mudou) salvar();
 }
@@ -157,6 +155,9 @@ function desenhar(){
         <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
         <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span></div>
         <details><summary>Editar / registrar troca</summary>
+          <label>Tipo</label><select id="tipo-${v.prefixo}" style="width:100%;padding:10px;font-size:15px">
+            ${["XT660","Africa Twin","Falcon","VTR"].map(t=>`<option ${v.tipo===t?"selected":""}>${t}</option>`).join("")}
+          </select>
           <label>Etiqueta</label><select id="etq-${v.prefixo}" style="width:100%;padding:10px;font-size:15px">
             ${["Operacional","ADM","Cautelada"].map(e=>`<option ${v.etiqueta===e?"selected":""}>${e}</option>`).join("")}
           </select>
@@ -179,6 +180,7 @@ function salvarEdicao(prefixo){
   if(v.km_atual!=null && novoKm!=null && novoKm<v.km_atual){
     if(!confirm("ERRO: o KM novo ("+fmt(novoKm)+") é menor que o anterior ("+fmt(v.km_atual)+"). Isso costuma ser erro de digitação. Gravar mesmo assim?")) return;
   }
+  v.tipo=document.getElementById("tipo-"+prefixo).value;
   v.etiqueta=document.getElementById("etq-"+prefixo).value;
   v.cautelado_nome=document.getElementById("nome-"+prefixo).value.trim();
   v.etiqueta_manual=true;
@@ -261,11 +263,12 @@ function importarBase(input){
     alert('Base importada: '+frota.length+' unidades.');
   }).catch(()=>alert('Nao consegui importar esse arquivo.'));
 }
-function mostrarPrevia(nova){
+let previaAntes=null, previaExemplo=false;
+function mostrarPrevia(nova,antes){ previaAntes=antes||frota;
   previa=nova;
   const erros=nova.filter(v=>v.status_dia==="Conferir").length;
   const linhas=nova.map((v,i)=>{
-    const antes=frota[i].km_atual;
+    const antes=(previaAntes&&previaAntes[i])?previaAntes[i].km_atual:null;
     const cor=v.status_dia==="Conferir"?' style="color:#ff9a9a;font-weight:700"':"";
     return `<tr${cor}><td>${v.prefixo}</td><td>${fmt(antes)} → <b>${fmt(v.km_atual)}</b></td><td>${v.status_dia}${v.motivo?"<br><small>"+v.motivo+"</small>":""}</td></tr>`;
   }).join("");
@@ -297,12 +300,12 @@ async function textoDoPdf(arquivo){
 
 const TEXTO_TESTE = [
 "TURNO A",
-"VTRA 106 KM INICIAL 100000 KM RODADO 50 KM FINAL 100050",
-"MR 2133 KM INICIAL 200000 KM RODADO 40 KM FINAL 200040",
-"MR 2585 KM INICIAL 300000 KM RODADO 30 KM FINAL 300030",
+"VTRA 999 KM INICIAL 100000 KM RODADO 50 KM FINAL 100050",
+"MR 9998 KM INICIAL 200000 KM RODADO 40 KM FINAL 200040",
+"MR 9997 KM INICIAL 300000 KM RODADO 30 KM FINAL 300030",
 "TURNO B",
-"VTRA 106 KM INICIAL 100050 KM RODADO 20 KM FINAL 100999",
-"MR 2133 KM INICIAL 200040 KM RODADO 70 KM FINAL 200110"
+"VTRA 999 KM INICIAL 100050 KM RODADO 20 KM FINAL 100999",
+"MR 9998 KM INICIAL 200040 KM RODADO 70 KM FINAL 200110"
 ].join("\n");
 
 if(typeof document!=="undefined"){
@@ -325,12 +328,16 @@ if(typeof document!=="undefined"){
     }
     e.target.value="";
   });
-  document.getElementById("btnTeste").onclick=()=>{
-    if(!frota.length){ alert("Primeiro importe a base inicial, logo abaixo. Sem a base o teste nao tem unidades para mostrar."); return; }
-    mostrarPrevia(aplicar(frota, lerRegistros(TEXTO_TESTE)));
+  document.getElementById("btnTeste").onclick=()=>{ previaExemplo=true;
+    mostrarPrevia(aplicar([
+      {prefixo:"VTRA 999",placa:"AAA 0000",tipo:"VTR",km_atual:100000,status_dia:"Exemplo",etiqueta:"Operacional",ultimo_oleo_km:null,ultimo_filtro_km:null},
+      {prefixo:"MR 9998",placa:"AAA 0001",tipo:"XT660",km_atual:200000,status_dia:"Exemplo",etiqueta:"Operacional",ultimo_oleo_km:null,ultimo_filtro_km:null},
+      {prefixo:"MR 9997",placa:"AAA 0002",tipo:"XT660",km_atual:300000,status_dia:"Exemplo",etiqueta:"Operacional",ultimo_oleo_km:null,ultimo_filtro_km:null}
+    ], lerRegistros(TEXTO_TESTE)));
   };
   document.getElementById("btnConfirmar").onclick=()=>{
     if(!previa) return;
+    if(previaExemplo){ alert("Isso e so um exemplo, nada foi gravado."); previa=null; previaExemplo=false; document.getElementById("previa").style.display="none"; return; }
     frota=previa; previa=null;
     document.getElementById("previa").style.display="none";
     salvar(); desenhar(); alert("Gravado.");
