@@ -5,44 +5,66 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel da Frota — KM, Óleo e Filtro</title>
 <style>
-  :root{--bg:#101418;--card:#1a2129;--txt:#eef3f7;--mut:#9fb0bd;--ok:#2e9e5b;--warn:#e0a100;--bad:#d64545;--info:#3a7bd5;--line:#2a3540}
-  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
-  header{position:sticky;top:0;background:#0c0f12;padding:14px 16px;border-bottom:1px solid var(--line);z-index:5}
-  h1{font-size:19px;margin:0} .sub{color:var(--mut);font-size:13px;margin-top:3px}
-  main{padding:14px;max-width:760px;margin:0 auto}
-  .resumo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
-  .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
-  .box b{display:block;font-size:22px} .box span{font-size:11px;color:var(--mut)}
-  button{background:var(--info);color:#fff;border:0;border-radius:10px;padding:13px 14px;font-size:15px;font-weight:600;width:100%;margin:6px 0}
-  button.sec{background:#26313c} button.perigo{background:#5a2b2b}
-  input[type=search],input[type=number]{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0f1419;color:var(--txt);font-size:16px}
-  .card{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--mut);border-radius:12px;padding:12px;margin:10px 0}
-  .card.ok{border-left-color:var(--ok)} .card.warn{border-left-color:var(--warn)} .card.warn2{border-left-color:#ff8c1a} .card.bad{border-left-color:var(--bad)}
-  .topo{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
-  .prefixo{font-size:18px;font-weight:700} .placa{color:var(--mut);font-size:13px}
-  .km{font-size:17px;font-weight:600;text-align:right} .status{font-size:13px;color:var(--mut);text-align:right}
-  .linha{font-size:14px;margin-top:7px} .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700}
-  .tag.ok{background:#173d27;color:#7fe0a8}.tag.warn{background:#463a10;color:#ffd35c}.tag.warn2{background:#4a2c0d;color:#ffb35c}.tag.bad{background:#4a1d1d;color:#ff9a9a}.tag.mut{background:#26313c;color:var(--mut)}
-  details{margin-top:10px} summary{color:var(--info);font-size:14px;padding:6px 0}
+  :root{--bg:#0B1220;--card:#151E30;--card2:#111A2B;--txt:#F2F4F7;--mut:#8A94A6;--ok:#32D583;--warn:#FDB022;--warn2:#F79009;--bad:#F04438;--info:#0284C7;--sky:#38BDF8;--line:#1F2B42}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);-webkit-font-smoothing:antialiased}
+  .num{font-variant-numeric:tabular-nums}
+  header{padding:26px 20px 6px;display:flex;justify-content:space-between;align-items:center;max-width:760px;margin:0 auto}
+  header small{color:var(--mut);font-size:13px;display:block;text-transform:capitalize}
+  h1{font-size:26px;margin:2px 0 0;letter-spacing:-.4px}
+  .iconbtn{width:46px;height:46px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--sky);font-size:24px;display:grid;place-items:center;cursor:pointer}
+  main{padding:8px 20px 130px;max-width:760px;margin:0 auto}
+  .hero{background:linear-gradient(135deg,#12315E,#0E4D92);border-radius:24px;padding:20px;display:flex;gap:18px;align-items:center;box-shadow:0 16px 32px rgba(0,0,0,.35);margin:10px 0 14px}
+  .ring{width:96px;height:96px;flex:none;border-radius:50%;display:grid;place-items:center}
+  .ring>div{width:76px;height:76px;border-radius:50%;background:#10294D;display:grid;place-items:center;text-align:center}
+  .ring b{font-size:20px} .ring small{color:#9CC4E4;font-size:11px;display:block}
+  .hero h2{font-size:18px;line-height:1.3;margin:0} .hero p{color:#B9D6F2;font-size:13.5px;margin:5px 0 0;line-height:1.45}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+  .chip{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:7px 12px;font-size:12.5px;color:var(--mut)}
+  .chip b{color:var(--txt)} .chip.bad b{color:var(--bad)} .chip.warn b{color:var(--warn)}
+  button{text-align:center;background:var(--info);color:#fff;border:0;border-radius:14px;padding:14px;font-size:15px;font-weight:600;width:100%;margin:6px 0;cursor:pointer}
+  button.sec{background:#1B2740;color:#D0D5DD} button.perigo{background:#5a2b2b}
+  input[type=search],input[type=number],input[type=text],input[type=email],input[type=password],input[type=date],select,textarea{width:100%;padding:13px;border-radius:14px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:16px;font-family:inherit}
+  .sec{padding:16px 0 10px;display:flex;justify-content:space-between;align-items:baseline}
+  .sec b{font-size:16px} .sec span{color:var(--sky);font-size:13px;font-weight:600}
+  .hscroll{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 10px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+  .hcard{flex:none;width:158px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;cursor:pointer;scroll-snap-align:start}
+  .hic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;margin-bottom:10px;font-size:18px}
+  .hcard .pre{font-weight:700;font-size:15px} .hcard .sub{color:var(--mut);font-size:12px;margin:2px 0 8px}
+  .hcard .st{font-size:13px;font-weight:700;line-height:1.3;min-height:34px} .hcard .km{color:#D0D5DD;font-size:13px;margin-top:6px}
+  .card{background:var(--card2);border:1px solid #1B2740;border-radius:16px;padding:13px 14px;margin:0 0 10px;cursor:pointer}
+  .topo{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .prefixo{font-size:16px;font-weight:700} .placa{color:var(--mut);font-size:12.5px;margin-top:2px}
+  .km{font-size:16px;font-weight:700;text-align:right} .status{font-size:12px;color:var(--mut);text-align:right;margin-top:2px}
+  .linha{font-size:13.5px;margin-top:8px;color:#D0D5DD}
+  .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:700;vertical-align:1px}
+  .tag.ok{background:#053321;color:#32D583}.tag.warn{background:#3a2c05;color:#FDB022}.tag.warn2{background:#3a2205;color:#F79009}.tag.bad{background:#3a0d0a;color:#F97066}.tag.mut{background:#1B2740;color:var(--mut)}
+  details{margin-top:8px} summary{color:var(--sky);font-size:13.5px;padding:6px 0;cursor:pointer}
   label{font-size:13px;color:var(--mut);display:block;margin:10px 0 4px}
   .dois{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  #previa{display:none;background:#14202b;border:1px solid var(--info);border-radius:12px;padding:12px;margin:12px 0}
-  #previa table{width:100%;border-collapse:collapse;font-size:14px} #previa td{padding:6px 4px;border-bottom:1px solid var(--line)}
-  .aviso{color:var(--mut);font-size:13px;line-height:1.45}
+  #previa,#previaCriacao{display:none;background:var(--card);border:1px solid var(--info);border-radius:18px;padding:16px;margin:12px 0}
+  #previa table{width:100%;border-collapse:collapse;font-size:14px} #previa td{padding:7px 4px;border-bottom:1px solid var(--line)}
+  .aviso{color:var(--mut);font-size:13px;line-height:1.5}
   .lixo{background:none;color:var(--mut);width:auto;padding:2px 6px;margin:0;font-size:15px;opacity:.55}
-  .lixo:active{opacity:1}
-  .editavel{background:#0f1419;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
-  .editavel input[type=text],.editavel input[type=number],.editavel select{width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:#0c1015;color:var(--txt);font-size:15px}
-  #previaCriacao{display:none;background:#14202b;border:1px solid var(--info);border-radius:12px;padding:12px;margin:12px 0}
-  #formAdicionar{display:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
-  #formAdicionar input[type=text],#formAdicionar input[type=number],#formAdicionar select{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:#0f1419;color:var(--txt);font-size:16px}
-  .card{cursor:pointer} .card details{cursor:default}
-  #ficha{display:none;position:fixed;inset:0;background:var(--bg);z-index:20;overflow-y:auto;padding:14px}
+  .editavel{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0}
+  #formAdicionar{display:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:10px 0}
+  #filtros{display:flex;gap:8px;margin:10px 0 4px;overflow-x:auto;padding-bottom:4px}
+  .filtro{flex:1;width:auto;white-space:nowrap;background:var(--card);color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:10px 6px;font-size:13px}
+  .filtro.ativo{background:var(--info);color:#fff;border-color:var(--info)}
+  #ficha{display:none;position:fixed;inset:0;background:var(--bg);z-index:30;overflow-y:auto;padding:18px 20px 40px}
   #ficha .dentro{max-width:760px;margin:0 auto}
-  #ficha input[type=text],#ficha input[type=number],#ficha input[type=date],#ficha textarea{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:#0f1419;color:var(--txt);font-size:16px;font-family:inherit}
-  .registro{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--info);border-radius:10px;padding:10px 12px;margin:8px 0}
+  .registro{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--sky);border-radius:14px;padding:11px 13px;margin:8px 0}
   .registro .quando{color:var(--mut);font-size:13px}
   .registro .texto{font-size:15px;margin-top:4px;white-space:pre-wrap}
+  .nav{position:fixed;left:0;right:0;bottom:0;background:#0E1626;border-top:1px solid #1B2740;padding:10px 28px calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;z-index:25}
+  .navitem{display:grid;justify-items:center;gap:3px;color:#667085;font-size:11.5px;font-weight:600;width:70px;background:none;border:0;margin:0;padding:4px 0;cursor:pointer}
+  .navitem.on{color:var(--sky)}
+  .fab{width:58px;height:58px;border-radius:50%;background:var(--info);display:grid;place-items:center;margin-top:-30px;box-shadow:0 12px 24px rgba(2,132,199,.45);border:4px solid var(--bg);color:#fff;font-size:24px;cursor:pointer}
+  .fabwrap{display:grid;justify-items:center;gap:3px;color:#E0F2FE;font-size:11.5px;font-weight:700;width:84px;background:none;border:0;margin:0;padding:0;cursor:pointer}
+  #menuMais{display:none;position:fixed;left:16px;right:16px;bottom:104px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px;z-index:26;box-shadow:0 20px 40px rgba(0,0,0,.5);max-width:480px;margin:0 auto}
+  #caixaBase{border:1px solid var(--info);background:var(--card);border-radius:20px;padding:18px;margin-top:16px}
+  #tela-login{max-width:420px;margin:56px auto;padding:24px 22px;background:var(--card);border:1px solid var(--line);border-radius:24px;width:calc(100% - 40px)}
+  #tela-login h1{font-size:24px} #tela-login p{color:var(--mut)}
+  #login-recado{color:var(--warn);min-height:20px}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -50,32 +72,35 @@
 <script src="config.js"></script>
 </head>
 <body>
-<div id="tela-login" style="max-width:420px;margin:40px auto;padding:20px">
+<div id="tela-login">
 <h1>Painel da Frota</h1>
 <p>Entre com seu e-mail e senha.</p>
-<input id="login-email" type="email" placeholder="Seu e-mail" style="width:100%;padding:12px;margin:6px 0">
-<input id="login-senha" type="password" placeholder="Sua senha" style="width:100%;padding:12px;margin:6px 0">
-<button id="btn-entrar" style="width:100%;padding:14px">Entrar</button>
-<button id="btn-criar" style="width:100%;padding:14px;margin-top:8px">Primeiro acesso: criar minha conta</button>
+<input id="login-email" type="email" placeholder="Seu e-mail" style="margin:6px 0">
+<input id="login-senha" type="password" placeholder="Sua senha" style="margin:6px 0">
+<button id="btn-entrar">Entrar</button>
+<button id="btn-criar" class="sec">Primeiro acesso: criar minha conta</button>
 <p id="login-recado"></p>
 </div>
 <div id="app" style="display:none">
 
 <header>
-  <h1>Painel da Frota</h1>
-  <div class="sub">KM, óleo e filtro — sem IA, só regras fixas</div>
+  <div><small id="dataHoje"></small><h1>Frota</h1></div>
+  <button class="iconbtn" id="btnAdicionarTopo" title="Adicionar veículo" aria-label="Adicionar veículo">+</button>
 </header>
 <main>
-  <div class="resumo">
-    <div class="box"><b id="nTrocar">0</b><span>TROCAR AGORA</span></div>
-    <div class="box"><b id="nAtencao">0</b><span>ATENÇÃO</span></div>
-    <div class="box"><b id="nFalta">0</b><span>FALTA ATUALIZAR</span></div>
-    <div class="box"><b id="nConferir">0</b><span>CONFERIR</span></div>
+  <div class="hero">
+    <div class="ring" id="anel"><div><span><b class="num" id="anelNum">0/0</b><small>atualizados</small></span></div></div>
+    <div><h2 id="heroTitulo">KM de hoje</h2><p id="heroSub">Toque no botão azul aqui embaixo, carregue o relatório e o painel atualiza todo mundo de uma vez.</p></div>
+  </div>
+  <div class="chips">
+    <span class="chip bad">Trocar agora <b id="nTrocar">0</b></span>
+    <span class="chip warn">Atenção <b id="nAtencao">0</b></span>
+    <span class="chip">Falta atualizar <b id="nFalta">0</b></span>
+    <span class="chip">Conferir <b id="nConferir">0</b></span>
   </div>
 
-  <button id="btnCarregarKm" style="font-size:18px;padding:16px">📄 Carregar os KM</button>
   <input type="file" id="arquivo" accept="application/pdf,.pdf" style="display:none">
-  <div id="recado" class="aviso" style="margin:8px 0">Toque no botão e escolha o PDF do dia. Ele lê os KM e mostra para conferir antes de gravar.</div>
+  <div id="recado" class="aviso" style="margin:8px 0">Toque no botão azul aqui embaixo e escolha o PDF do dia. Ele lê os KM e mostra para conferir antes de gravar.</div>
 
   <section id="previa">
     <h2 style="margin:0 0 8px;font-size:17px">Confira antes de gravar</h2>
@@ -92,7 +117,6 @@
     <button class="sec" id="btnCancelarCriacao">Cancelar</button>
   </section>
 
-  <button class="sec" id="btnAdicionar">➕ Adicionar veículo</button>
   <section id="formAdicionar">
     <b>Adicionar veículo na mão</b>
     <label>Prefixo (ex.: MR 9999 ou VTRA 999)</label><input type="text" id="novoPrefixo" placeholder="MR 9999">
@@ -108,27 +132,37 @@
   </section>
 
   <input type="search" id="busca" placeholder="Buscar por prefixo ou placa">
-  <div id="filtros" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
-    <button class="sec filtro" data-filtro="Todas" style="flex:1">Todas</button>
-    <button class="sec filtro" data-filtro="Operacional" style="flex:1">Operacionais</button>
-    <button class="sec filtro" data-filtro="Cautelada" style="flex:1">Cauteladas</button>
-    <button class="sec filtro" data-filtro="ADM" style="flex:1">ADM</button>
+  <div id="filtros">
+    <button class="filtro ativo" data-filtro="Todas">Todas</button>
+    <button class="filtro" data-filtro="Operacional">Operacionais</button>
+    <button class="filtro" data-filtro="Cautelada">Cauteladas</button>
+    <button class="filtro" data-filtro="ADM">ADM</button>
   </div>
   <div id="lista"></div>
 
-  <button class="sec" id="btnExportar">Exportar planilha (CSV)</button>
-<div id="caixaBase" style="border:2px solid #4da3ff;border-radius:12px;padding:14px;margin-top:14px">
+<div id="caixaBase">
 <b>Primeira vez aqui?</b><br>
 Crie a lista das suas unidades. É uma vez só.<br><br>
-<button id="btnCriarPdf" style="font-size:17px;padding:15px">📄 Criar minha lista pelo PDF</button>
+<button id="btnCriarPdf">📄 Criar minha lista pelo PDF</button>
 <input type="file" id="arquivoCriar" accept="application/pdf,.pdf" style="display:none">
 <div class="aviso">Escolha um relatório em PDF. O painel lê o arquivo inteiro, junta prefixo, placa e KM sem repetir veículo, e mostra para você conferir e corrigir antes de confirmar.</div>
 <br>Ou, se você já tem o arquivo da lista:<br><br>
-<label style="display:block;background:#1f6feb;color:#fff;text-align:center;padding:14px;border-radius:10px;font-weight:700;cursor:pointer">Escolher o arquivo da lista
+<label style="display:block;background:var(--info);color:#fff;text-align:center;padding:14px;border-radius:14px;font-weight:700;cursor:pointer">Escolher o arquivo da lista
 <input type="file" onchange="importarBase(this)" style="display:block;width:100%;margin-top:10px;padding:12px;font-size:15px"></label>
 </div>
   <section id="ficha"><div class="dentro" id="fichaCorpo"></div></section>
   <p class="aviso">Os dados ficam guardados na sua conta (login), então você acessa de outro celular ou PC com o mesmo e-mail e senha. O PDF é lido aqui e descartado: o painel guarda só unidade, KM e data. Sem nomes de policiais. Faça a exportação de vez em quando como cópia de segurança.</p>
+  <div id="menuMais">
+    <b>Mais opções</b>
+    <button class="sec" id="btnAdicionar">➕ Adicionar veículo</button>
+    <button class="sec" id="btnExportar">Exportar planilha (CSV)</button>
+    <button class="perigo" id="btnSair">Sair da conta</button>
+  </div>
+  <nav class="nav">
+    <button class="navitem on" id="navFrota"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19a9 9 0 1 1 16 0"/><path d="m12 14 4-5"/><circle cx="12" cy="14" r="1"/></svg>Frota</button>
+    <button class="fabwrap" id="btnCarregarKm" title="Carregar os KM pelo PDF do dia"><span class="fab"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 20h16"/></svg></span>Carregar KM</button>
+    <button class="navitem" id="navMais"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>Mais</button>
+  </nav>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -146,8 +180,11 @@ function carregar(){
   try{ const s = localStorage.getItem(CHAVE); if(s) return JSON.parse(s); }catch(e){}
   return JSON.parse(JSON.stringify(BASE));
 }
-function salvar(){ try{ localStorage.setItem(CHAVE, JSON.stringify(frota)); }catch(e){}
-  if(window._docFrota) window._docFrota.set({veiculos:frota, atualizado:new Date().toISOString()}).catch(()=>{});
+let ultimaDocData=null;
+try{ ultimaDocData=localStorage.getItem(CHAVE+"DocData")||null; }catch(e){}
+function salvar(){ try{ localStorage.setItem(CHAVE, JSON.stringify(frota));
+    if(ultimaDocData) localStorage.setItem(CHAVE+"DocData", ultimaDocData); }catch(e){}
+  if(window._docFrota) window._docFrota.set({veiculos:frota, ultimaImportacao:ultimaDocData||null, atualizado:new Date().toISOString()}).catch(()=>{});
 }
 function fmt(n){ return n==null ? "—" : n.toLocaleString("pt-BR"); }
 function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
@@ -181,38 +218,71 @@ function corrigirBase(){
   if(mudou) salvar();
 }
 let filtroEtiqueta="Todas";
+function precisaAtencao(v){
+  const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
+  return a.classe==="bad"||b.classe==="bad"||a.classe==="warn"||b.classe==="warn"||a.classe==="warn2"||b.classe==="warn2"
+      || v.status_dia==="Falta atualizar" || v.status_dia==="Conferir";
+}
+function textoAtencao(v){
+  const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
+  const ordem={bad:0,warn2:1,warn:2,mut:3,ok:4};
+  const pior=[["Óleo",a],["Filtro",b]].sort((x,y)=>ordem[x[1].classe]-ordem[y[1].classe])[0];
+  if(pior[1].classe==="bad") return {cor:"var(--bad)", fundo:"#F0443822", texto:"Trocar "+pior[0].toLowerCase()+" agora"};
+  if(pior[1].classe==="warn2"||pior[1].classe==="warn") return {cor:"var(--warn2)", fundo:"#DC680322", texto:pior[0]+" "+pior[1].texto.replace(/^[^:]*: /,"")};
+  if(v.status_dia==="Conferir") return {cor:"var(--bad)", fundo:"#F0443822", texto:"Conferir o KM"};
+  return {cor:"var(--mut)", fundo:"#66708522", texto:"Falta o KM de hoje"};
+}
 function desenhar(){
   corrigirBase();
   const cb=document.getElementById("caixaBase"); if(cb) cb.style.display=frota.length?"none":"block";
   const busca = (document.getElementById("busca").value||"").toUpperCase();
-  let trocar=0, atencao=0, falta=0, conferir=0;
+  let trocar=0, atencao=0, falta=0, conferir=0, atualizados=0;
   for(const v of frota){
     const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
     if(a.classe==="bad"||b.classe==="bad") trocar++;
     else if(a.classe==="warn"||b.classe==="warn"||a.classe==="warn2"||b.classe==="warn2") atencao++;
     if(v.status_dia==="Falta atualizar") falta++;
     if(v.status_dia==="Conferir") conferir++;
+    if(String(v.status_dia||"").indexOf("Atualizado")===0) atualizados++;
   }
   nTrocar.textContent=trocar; nAtencao.textContent=atencao; nFalta.textContent=falta; nConferir.textContent=conferir;
-  lista.innerHTML = frota
+  const total=frota.length, pct=total?Math.round(atualizados/total*100):0;
+  document.getElementById("anel").style.background="conic-gradient(#38BDF8 0 "+pct+"%,rgba(255,255,255,.16) "+pct+"% 100%)";
+  document.getElementById("anelNum").textContent=atualizados+"/"+total;
+  document.getElementById("heroSub").textContent = ultimaDocData
+    ? "Atualizado pelo documento de "+fmtData(ultimaDocData)+"."
+    : "Toque no botão azul aqui embaixo, carregue o relatório e o painel atualiza todo mundo de uma vez.";
+  document.getElementById("heroTitulo").textContent = !total ? "Crie sua lista para começar"
+    : falta===0 && conferir===0 ? "KM de hoje em dia ✓"
+    : "Faltam "+falta+" KM de hoje";
+  const visiveis = frota
     .filter(v=>filtroEtiqueta==="Todas" || (filtroEtiqueta==="Cautelada" ? (v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM") : filtroEtiqueta==="ADM" ? (v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM") : (v.etiqueta||"Operacional")===filtroEtiqueta))
-    .filter(v=>!busca || v.prefixo.includes(busca) || v.placa.replace(" ","").includes(busca.replace(" ","")))
-    .map(v=>{
+    .filter(v=>!busca || v.prefixo.includes(busca) || v.placa.replace(" ","").includes(busca.replace(" ","")));
+  const atencaoLista=visiveis.filter(precisaAtencao);
+  const emDia=visiveis.filter(v=>!precisaAtencao(v));
+  const cartaoAtencao=v=>{
+    const t=textoAtencao(v);
+    return `<article class="hcard" onclick="abrirFicha('${esc(v.prefixo)}')" title="Toque para abrir a ficha">
+      <span class="hic" style="background:${t.fundo};color:${t.cor}">⚠️</span>
+      <div class="pre">${esc(v.prefixo)}</div><div class="sub">${esc(v.tipo)} · ${esc(v.placa)}</div>
+      <div class="st" style="color:${t.cor}">${t.texto}</div>
+      <div class="km num">${fmt(v.km_atual)} km</div></article>`;
+  };
+  const cartaoLista=v=>{
       const oleo=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo);
       const filtro=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
-      return `<article class="card ${piorClasse(v)}" onclick="abrirFicha('${esc(v.prefixo)}')" title="Toque para abrir a ficha">
+      return `<article class="card" onclick="abrirFicha('${esc(v.prefixo)}')" title="Toque para abrir a ficha">
         <div class="topo"><div><div class="prefixo">${v.prefixo}</div><div class="placa">${v.placa} · ${v.tipo} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${v.etiqueta||"Operacional"}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+v.cautelado_nome:""}</span></div></div>
-        <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${v.status_dia}</div></div>
+        <div><div class="km num">${fmt(v.km_atual)} km</div><div class="status">${v.status_dia}</div></div>
         <button class="lixo" title="Excluir veículo" aria-label="Excluir ${esc(v.prefixo)}" onclick="event.stopPropagation();excluirVeiculo('${esc(v.prefixo)}')">🗑️</button></div>
-        ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${v.motivo}</div>`:""}
+        ${v.motivo?`<div class="linha" style="color:#F97066;font-weight:700">⚠️ ${v.motivo}</div>`:""}
         <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
         <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span></div>
-        <div class="linha aviso">Toque no cartão para abrir a ficha, cartão de abastecimento e serviços ›</div>
         <details onclick="event.stopPropagation()"><summary>Editar / registrar troca</summary>
-          <label>Tipo</label><select id="tipo-${v.prefixo}" style="width:100%;padding:10px;font-size:15px">
+          <label>Tipo</label><select id="tipo-${v.prefixo}">
             ${["XT660","Africa Twin","Falcon","VTR"].map(t=>`<option ${v.tipo===t?"selected":""}>${t}</option>`).join("")}
           </select>
-          <label>Etiqueta</label><select id="etq-${v.prefixo}" style="width:100%;padding:10px;font-size:15px">
+          <label>Etiqueta</label><select id="etq-${v.prefixo}">
             ${["Operacional","ADM","Cautelada","Cautelada/ADM"].map(e=>`<option ${v.etiqueta===e?"selected":""}>${e}</option>`).join("")}
           </select>
           <label>Nome curto de quem está com ela (se cautelada)</label><input type="text" id="nome-${v.prefixo}" value="${v.cautelado_nome||""}" placeholder="Nome curto">
@@ -225,7 +295,12 @@ function desenhar(){
             <button class="sec" onclick="troquei('${v.prefixo}','ultimo_filtro_km')">Troquei filtro hoje</button>
           </div>
         </details></article>`;
-    }).join("");
+  };
+  lista.innerHTML =
+    (atencaoLista.length?`<div class="sec"><b>Precisam de atenção</b><span>${atencaoLista.length}</span></div>
+      <div class="hscroll">${atencaoLista.map(cartaoAtencao).join("")}</div>`:"") +
+    (emDia.length?`<div class="sec"><b>Em dia</b><span>${emDia.length}</span></div>`+emDia.map(cartaoLista).join(""):"") +
+    (!visiveis.length && total?'<p class="aviso">Nenhum veículo neste filtro/busca.</p>':"");
 }
 function num(id){ const x=document.getElementById(id).value.trim(); return x===""?null:parseInt(x,10); }
 function salvarEdicao(prefixo){
@@ -240,7 +315,7 @@ function salvarEdicao(prefixo){
   v.etiqueta_manual=true;
   v.km_atual=novoKm; v.ultimo_oleo_km=num("oleo-"+prefixo); v.ultimo_filtro_km=num("filtro-"+prefixo);
   if(v.km_atual!=null && v.status_dia==="Falta atualizar") v.status_dia="Atualizado manual";
-  salvar(); desenhar();
+  salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
 }
 function troquei(prefixo,campo){
   const v=frota.find(x=>x.prefixo===prefixo);
@@ -284,7 +359,7 @@ function desenharFicha(){
     <button class="sec" onclick="fecharFicha()">‹ Voltar para a lista</button>
     <div class="topo" style="margin-top:8px"><div><div class="prefixo" style="font-size:24px">${esc(v.prefixo)}</div>
     <div class="placa">${esc(v.placa)} · ${esc(v.tipo)} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${esc(v.etiqueta||"Operacional")}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+esc(v.cautelado_nome):""}</span></div></div>
-    <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${esc(v.status_dia||"")}</div></div></div>
+    <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${esc(v.status_dia||"")}${v.doc_data?"<br>KM do documento de "+fmtData(v.doc_data):""}</div></div></div>
     ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${esc(v.motivo)}</div>`:""}
     <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_oleo_km)} km</span></div>
     <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_filtro_km)} km</span></div>
@@ -292,6 +367,20 @@ function desenharFicha(){
       <button class="sec" onclick="troquei('${esc(v.prefixo)}','ultimo_oleo_km')">Troquei óleo hoje</button>
       <button class="sec" onclick="troquei('${esc(v.prefixo)}','ultimo_filtro_km')">Troquei filtro hoje</button>
     </div>
+    <details style="margin-top:14px"><summary>Editar veículo / registrar troca</summary>
+      <label>Tipo</label><select id="tipo-${esc(v.prefixo)}">
+        ${["XT660","Africa Twin","Falcon","VTR"].map(t=>`<option ${v.tipo===t?"selected":""}>${t}</option>`).join("")}
+      </select>
+      <label>Etiqueta</label><select id="etq-${esc(v.prefixo)}">
+        ${["Operacional","ADM","Cautelada","Cautelada/ADM"].map(e=>`<option ${v.etiqueta===e?"selected":""}>${e}</option>`).join("")}
+      </select>
+      <label>Nome curto de quem está com ela (se cautelada)</label><input type="text" id="nome-${esc(v.prefixo)}" value="${esc(v.cautelado_nome||"")}" placeholder="Nome curto">
+      <label>KM atual</label><input type="number" id="km-${esc(v.prefixo)}" value="${v.km_atual??""}">
+      <label>KM da última troca de óleo</label><input type="number" id="oleo-${esc(v.prefixo)}" value="${v.ultimo_oleo_km??""}">
+      <label>KM da última troca de filtro</label><input type="number" id="filtro-${esc(v.prefixo)}" value="${v.ultimo_filtro_km??""}">
+      <button onclick="salvarEdicao('${esc(v.prefixo)}')">Salvar</button>
+      <button class="perigo" onclick="excluirVeiculo('${esc(v.prefixo)}')">Excluir este veículo</button>
+    </details>
     <h2 style="font-size:17px;margin:18px 0 4px">Cartão de abastecimento</h2>
     <label>Número do cartão</label>
     <input type="text" id="fichaCartao" value="${esc(v.cartao_abastecimento||"")}" placeholder="Número do cartão" autocomplete="off">
@@ -338,6 +427,28 @@ function excluirRegistro(id){
   v.historico=v.historico.filter(x=>x.id!==id);
   salvar(); desenharFicha();
 }
+
+/* ===== Data do documento (extraída do próprio PDF) =====
+   Conservador: procura só no começo do texto (cabeçalho/título).
+   Se não achar com certeza, devolve null e o painel avisa, sem inventar. */
+function extrairDataDocumento(texto){
+  const topo=String(texto||"").slice(0,3000);
+  const meses={janeiro:1,fevereiro:2,março:3,marco:3,abril:4,maio:5,junho:6,julho:7,agosto:8,setembro:9,outubro:10,novembro:11,dezembro:12};
+  function valida(d,m,a){
+    if(a<2020||a>2035||m<1||m>12||d<1||d>31) return null;
+    const dt=new Date(a,m-1,d);
+    if(dt.getDate()!==d||dt.getMonth()!==m-1) return null;
+    return a+"-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+  }
+  let m=topo.match(/\b(\d{1,2})\s+de\s+(janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+(\d{4})\b/i);
+  if(m) return valida(parseInt(m[1],10), meses[m[2].toLowerCase()], parseInt(m[3],10));
+  m=topo.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+  if(m) return valida(parseInt(m[1],10), parseInt(m[2],10), parseInt(m[3],10));
+  m=topo.match(/\b(\d{1,2})-(\d{1,2})-(\d{4})\b/);
+  if(m) return valida(parseInt(m[1],10), parseInt(m[2],10), parseInt(m[3],10));
+  return null;
+}
+function fmtDataDoc(iso){ return iso ? fmtData(iso) : "data do documento não encontrada"; }
 
 /* ===== Leitor por regras fixas (sem IA) ===== */
 function paraInt(s){ return parseInt(String(s).replace(/[.\s]/g,""),10); }
@@ -423,7 +534,7 @@ function aplicarCauteladas(base, cauteladas){
     return item;
   });
 }
-function aplicar(base, registros){
+function aplicar(base, registros, dataDoc){
   return base.map(v=>{
     const item=Object.assign({},v);
     const turnos=registros[v.prefixo]||{};
@@ -442,6 +553,7 @@ function aplicar(base, registros){
       item.motivo=erros.join(" ");
     }else{
       item.status_dia="Atualizado (Turno "+escolhido+")"; item.km_atual=r.final; delete item.motivo;
+      if(dataDoc) item.doc_data=dataDoc;
     }
     return item;
   });
@@ -533,10 +645,13 @@ function criarListaDoTexto(texto){
   });
 }
 
-let previaCriacao=null;
+let previaCriacao=null, previaCriacaoData=null;
 function desenharPreviaCriacao(){
   const corpo=document.getElementById("previaCriacaoCorpo");
-  corpo.innerHTML=previaCriacao.map((v,i)=>`
+  corpo.innerHTML=(previaCriacaoData
+      ? `<p style="font-weight:700">📄 Documento de ${fmtData(previaCriacaoData)}</p>`
+      : `<p style="color:#FDB022;font-weight:700">⚠️ Data do documento não encontrada no PDF.</p>`)
+    + previaCriacao.map((v,i)=>`
     <div class="editavel">
       <div class="topo"><b>${esc(v.prefixo)}</b>
       <button class="lixo" title="Tirar da lista" aria-label="Tirar ${esc(v.prefixo)} da lista" onclick="removerDaPrevia(${i})">🗑️</button></div>
@@ -564,8 +679,8 @@ function desenharPreviaCriacao(){
     });
   });
 }
-function mostrarPreviaCriacao(listaNova){
-  previaCriacao=listaNova;
+function mostrarPreviaCriacao(listaNova,dataDoc){
+  previaCriacao=listaNova; previaCriacaoData=dataDoc||null;
   desenharPreviaCriacao();
   const sec=document.getElementById("previaCriacao");
   sec.style.display="block";
@@ -591,6 +706,9 @@ function confirmarCriacao(){
     if(v.km_atual!=null && v.status_dia==="Falta atualizar") v.status_dia="Atualizado manual";
     v.etiqueta_manual=true;
   }
+  if(previaCriacaoData){ ultimaDocData=previaCriacaoData;
+    previaCriacao.forEach(v=>{ if(v.km_atual!=null) v.doc_data=previaCriacaoData; }); }
+  previaCriacaoData=null;
   frota=previaCriacao; previaCriacao=null;
   document.getElementById("previaCriacao").style.display="none";
   salvar(); desenhar();
@@ -637,8 +755,8 @@ function importarBase(input){
     alert('Base importada: '+frota.length+' unidades.');
   }).catch(()=>alert('Nao consegui importar esse arquivo.'));
 }
-let previaAntes=null, previaExemplo=false;
-function mostrarPrevia(nova,antes){ previaAntes=antes||frota;
+let previaAntes=null, previaExemplo=false, previaDataDoc=null;
+function mostrarPrevia(nova,antes,dataDoc){ previaAntes=antes||frota; previaDataDoc=dataDoc||null;
   previa=nova;
   const erros=nova.filter(v=>v.status_dia==="Conferir").length;
   const linhas=nova.map((v,i)=>{
@@ -646,7 +764,12 @@ function mostrarPrevia(nova,antes){ previaAntes=antes||frota;
     const cor=v.status_dia==="Conferir"?' style="color:#ff9a9a;font-weight:700"':"";
     return `<tr${cor}><td>${v.prefixo}</td><td>${fmt(antes)} → <b>${fmt(v.km_atual)}</b></td><td>${v.status_dia}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")?"<br><small>"+v.etiqueta+(v.cautelado_nome?" · "+v.cautelado_nome:"")+"</small>":""}${v.motivo?"<br><small>"+v.motivo+"</small>":""}</td></tr>`;
   }).join("");
-  previaCorpo.innerHTML=(erros?`<p style="color:#ff9a9a;font-weight:700">⚠️ ${erros} erro(s) para conferir. Essas unidades não serão atualizadas.</p>`:"")+"<table>"+linhas+"</table>";
+  const avisoData = previaDataDoc
+    ? `<p style="font-weight:700">📄 Documento de ${fmtData(previaDataDoc)}</p>`+
+      (ultimaDocData && previaDataDoc<ultimaDocData
+        ? `<p style="color:#FDB022;font-weight:700">⚠️ Este documento é mais antigo que o último já registrado (${fmtData(ultimaDocData)}). Confira se é esse mesmo antes de gravar.</p>`:"")
+    : `<p style="color:#FDB022;font-weight:700">⚠️ Data do documento não encontrada no PDF. Confira se é o relatório certo antes de gravar.</p>`;
+  previaCorpo.innerHTML=avisoData+(erros?`<p style="color:#F97066;font-weight:700">⚠️ ${erros} erro(s) para conferir. Essas unidades não serão atualizadas.</p>`:"")+"<table>"+linhas+"</table>";
   document.getElementById("previa").style.display="block";
   document.getElementById("previa").scrollIntoView({behavior:"smooth"});
 }
@@ -685,7 +808,7 @@ const TEXTO_TESTE = [
 if(typeof document!=="undefined"){
   document.getElementById("busca").addEventListener("input",desenhar);
   document.querySelectorAll(".filtro").forEach(b=>b.onclick=()=>{ filtroEtiqueta=b.dataset.filtro;
-    document.querySelectorAll(".filtro").forEach(x=>x.style.outline=x===b?"3px solid #4da3ff":"");
+    document.querySelectorAll(".filtro").forEach(x=>x.classList.toggle("ativo",x===b));
     desenhar(); });
   const recado=document.getElementById("recado");
   document.getElementById("arquivo").addEventListener("change",async e=>{
@@ -694,12 +817,13 @@ if(typeof document!=="undefined"){
     recado.textContent="Lendo "+f.name+" ...";
     try{
       const texto=await textoDoPdf(f);
+      const dataDoc=extrairDataDocumento(texto);
       const registros=lerRegistros(texto);
       const achados=Object.keys(registros).length;
       recado.textContent=achados
         ? "PDF lido. Achei "+achados+" unidade(s). Confira abaixo antes de gravar."
         : "PDF lido, mas não achei nenhuma unidade. Pode ser PDF escaneado como foto ou formato diferente. Manda esse PDF aqui na conversa que eu confiro.";
-      mostrarPrevia(aplicarCauteladas(aplicar(frota, registros), lerCauteladas(texto)));
+      mostrarPrevia(aplicarCauteladas(aplicar(frota, registros, dataDoc), lerCauteladas(texto)), null, dataDoc);
     }catch(err){
       recado.textContent="Não consegui ler esse PDF: "+err.message+" Se abrir dentro do aplicativo e travar, baixe o painel e abra no Chrome.";
     }
@@ -714,10 +838,11 @@ if(typeof document!=="undefined"){
     try{
       const texto=await textoDoPdf(f);
       const listaNova=criarListaDoTexto(texto);
+      const dataDocCriacao=extrairDataDocumento(texto);
       recado.textContent=listaNova.length
         ? "PDF lido por completo. Achei "+listaNova.length+" veículo(s), sem repetir. Confira e corrija abaixo antes de confirmar."
         : "PDF lido, mas não achei nenhum veículo com prefixo e placa. Pode ser PDF escaneado como foto ou formato diferente.";
-      if(listaNova.length) mostrarPreviaCriacao(listaNova);
+      if(listaNova.length) mostrarPreviaCriacao(listaNova, dataDocCriacao);
     }catch(err){
       recado.textContent="Não consegui ler esse PDF: "+err.message;
     }
@@ -729,7 +854,17 @@ if(typeof document!=="undefined"){
     document.getElementById("previaCriacao").style.display="none";
     recado.textContent="Criação cancelada. Nada foi gravado.";
   };
-  document.getElementById("btnAdicionar").onclick=()=>{
+  document.getElementById("dataHoje").textContent=new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});
+  const menuMais=document.getElementById("menuMais");
+  document.getElementById("navMais").onclick=()=>{ menuMais.style.display=menuMais.style.display==="block"?"none":"block"; };
+  document.getElementById("navFrota").onclick=()=>{ menuMais.style.display="none"; window.scrollTo({top:0,behavior:"smooth"}); };
+  document.getElementById("btnSair").onclick=async()=>{
+    if(!confirm("Sair da conta neste aparelho? Seus dados ficam guardados na conta.")) return;
+    try{ await firebase.auth().signOut(); }catch(e){}
+    location.reload();
+  };
+  document.getElementById("btnAdicionarTopo").onclick=()=>document.getElementById("btnAdicionar").click();
+  document.getElementById("btnAdicionar").onclick=()=>{ menuMais.style.display="none";
     const form=document.getElementById("formAdicionar");
     form.style.display=form.style.display==="block"?"none":"block";
     if(form.style.display==="block") form.scrollIntoView({behavior:"smooth"});
@@ -740,6 +875,8 @@ if(typeof document!=="undefined"){
     if(!previa) return;
     if(previaExemplo){ alert("Isso e so um exemplo, nada foi gravado."); previa=null; previaExemplo=false; document.getElementById("previa").style.display="none"; return; }
     frota=previa; previa=null;
+    if(previaDataDoc) ultimaDocData=previaDataDoc;
+    previaDataDoc=null;
     document.getElementById("previa").style.display="none";
     salvar(); desenhar(); alert("Gravado.");
   };
@@ -787,6 +924,7 @@ if(typeof document!=="undefined"){
     window._docFrota=db.collection('usuarios').doc(user.uid).collection('frota').doc('dados');
     try{
       const snap=await window._docFrota.get();
+      if(snap.exists && snap.data().ultimaImportacao) ultimaDocData=snap.data().ultimaImportacao;
       if(snap.exists && snap.data().veiculos && snap.data().veiculos.length){
         frota=snap.data().veiculos;
         try{ localStorage.setItem(CHAVE, JSON.stringify(frota)); }catch(e){}
