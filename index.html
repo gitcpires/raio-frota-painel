@@ -239,6 +239,46 @@ function lerRegistros(texto){
   }
   return registros;
 }
+
+function lerCauteladas(texto){
+  const achadas={};
+  let dentro=false;
+  for(const linhaBruta of texto.split(/\n/)){
+    const linha=linhaBruta.replace(/\s+/g," ").trim();
+    const mai=linha.toUpperCase();
+    if(mai.includes("CAUTELADAS")){ dentro=true; continue; }
+    if(dentro && (mai.includes("SERVIÇO OPERACIONAL")||mai.includes("SERVICO OPERACIONAL")||mai.includes("AFRICA TWIN")||mai.includes("TURNO"))) dentro=false;
+    if(!dentro) continue;
+    const m=linha.match(/\b(VTRA|MR)\s+(\d{3,4})\b(.*)$/i);
+    if(!m) continue;
+    let resto=m[3].replace(/\([^)]*\)/g," ").replace(/\s+/g," ").trim();
+    resto=resto.replace(/^[A-Z]{3}\s*\d[A-Z0-9]\d{2}\s*/i,"").replace(/^[A-Z]{3}\s+\d{4}\s*/i,"");
+    const partes=resto.split(" ").filter(Boolean);
+    let nome="";
+    const idxPM=partes.findIndex(x=>x.toUpperCase()==="PM"||x.toUpperCase()==="QOPM");
+    if(idxPM>=0){
+      let depois=partes.slice(idxPM+1).filter(x=>!/^\d+$/.test(x));
+      nome=depois.join(" ");
+    }
+    nome=nome.replace(/[^A-Za-zÀ-ÿ. ]/g,"").trim();
+    if(nome) nome=nome.toLowerCase().replace(/(^|\s)([a-zà-ÿ])/g,(m,a,b)=>a+b.toUpperCase());
+    achadas[(m[1].toUpperCase()+" "+m[2])]=nome;
+  }
+  return achadas;
+}
+function aplicarCauteladas(base, cauteladas){
+  if(!Object.keys(cauteladas).length) return base;
+  return base.map(v=>{
+    const item=Object.assign({},v);
+    if(item.etiqueta_manual) return item;
+    if(Object.prototype.hasOwnProperty.call(cauteladas,item.prefixo)){
+      item.etiqueta="Cautelada"; item.cautelado_nome=cauteladas[item.prefixo]||item.cautelado_nome||"";
+    }else if(item.etiqueta==="Cautelada"){
+      item.etiqueta="Operacional"; item.cautelado_nome="";
+    }
+    return item;
+  });
+}
 function aplicar(base, registros){
   return base.map(v=>{
     const item=Object.assign({},v);
@@ -276,7 +316,7 @@ function mostrarPrevia(nova,antes){ previaAntes=antes||frota;
   const linhas=nova.map((v,i)=>{
     const antes=(previaAntes&&previaAntes[i])?previaAntes[i].km_atual:null;
     const cor=v.status_dia==="Conferir"?' style="color:#ff9a9a;font-weight:700"':"";
-    return `<tr${cor}><td>${v.prefixo}</td><td>${fmt(antes)} → <b>${fmt(v.km_atual)}</b></td><td>${v.status_dia}${v.motivo?"<br><small>"+v.motivo+"</small>":""}</td></tr>`;
+    return `<tr${cor}><td>${v.prefixo}</td><td>${fmt(antes)} → <b>${fmt(v.km_atual)}</b></td><td>${v.status_dia}${v.etiqueta==="Cautelada"?"<br><small>Cautelada"+(v.cautelado_nome?" · "+v.cautelado_nome:"")+"</small>":""}${v.motivo?"<br><small>"+v.motivo+"</small>":""}</td></tr>`;
   }).join("");
   previaCorpo.innerHTML=(erros?`<p style="color:#ff9a9a;font-weight:700">⚠️ ${erros} erro(s) para conferir. Essas unidades não serão atualizadas.</p>`:"")+"<table>"+linhas+"</table>";
   document.getElementById("previa").style.display="block";
@@ -328,7 +368,7 @@ if(typeof document!=="undefined"){
       recado.textContent=achados
         ? "PDF lido. Achei "+achados+" unidade(s). Confira abaixo antes de gravar."
         : "PDF lido, mas não achei nenhuma unidade. Pode ser PDF escaneado como foto ou formato diferente. Manda esse PDF aqui na conversa que eu confiro.";
-      mostrarPrevia(aplicar(frota, registros));
+      mostrarPrevia(aplicarCauteladas(aplicar(frota, registros), lerCauteladas(texto)));
     }catch(err){
       recado.textContent="Não consegui ler esse PDF: "+err.message+" Se abrir dentro do aplicativo e travar, baixe o painel e abra no Chrome.";
     }
