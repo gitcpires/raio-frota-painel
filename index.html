@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frota RAIO Horizonte — KM, Óleo e Filtro</title>
+<style>
+  :root{--bg:#101418;--card:#1a2129;--txt:#eef3f7;--mut:#9fb0bd;--ok:#2e9e5b;--warn:#e0a100;--bad:#d64545;--info:#3a7bd5;--line:#2a3540}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+  header{position:sticky;top:0;background:#0c0f12;padding:14px 16px;border-bottom:1px solid var(--line);z-index:5}
+  h1{font-size:19px;margin:0} .sub{color:var(--mut);font-size:13px;margin-top:3px}
+  main{padding:14px;max-width:760px;margin:0 auto}
+  .resumo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+  .box b{display:block;font-size:22px} .box span{font-size:11px;color:var(--mut)}
+  button{background:var(--info);color:#fff;border:0;border-radius:10px;padding:13px 14px;font-size:15px;font-weight:600;width:100%;margin:6px 0}
+  button.sec{background:#26313c} button.perigo{background:#5a2b2b}
+  input[type=search],input[type=number]{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0f1419;color:var(--txt);font-size:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--mut);border-radius:12px;padding:12px;margin:10px 0}
+  .card.ok{border-left-color:var(--ok)} .card.warn{border-left-color:var(--warn)} .card.bad{border-left-color:var(--bad)}
+  .topo{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+  .prefixo{font-size:18px;font-weight:700} .placa{color:var(--mut);font-size:13px}
+  .km{font-size:17px;font-weight:600;text-align:right} .status{font-size:13px;color:var(--mut);text-align:right}
+  .linha{font-size:14px;margin-top:7px} .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700}
+  .tag.ok{background:#173d27;color:#7fe0a8}.tag.warn{background:#463a10;color:#ffd35c}.tag.bad{background:#4a1d1d;color:#ff9a9a}.tag.mut{background:#26313c;color:var(--mut)}
+  details{margin-top:10px} summary{color:var(--info);font-size:14px;padding:6px 0}
+  label{font-size:13px;color:var(--mut);display:block;margin:10px 0 4px}
+  .dois{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #previa{display:none;background:#14202b;border:1px solid var(--info);border-radius:12px;padding:12px;margin:12px 0}
+  #previa table{width:100%;border-collapse:collapse;font-size:14px} #previa td{padding:6px 4px;border-bottom:1px solid var(--line)}
+  .aviso{color:var(--mut);font-size:13px;line-height:1.45}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+</head>
+<body>
+<div id="tela-login" style="max-width:420px;margin:40px auto;padding:20px">
+<h1>Painel da Frota</h1>
+<p>Entre com seu e-mail e senha.</p>
+<input id="login-email" type="email" placeholder="Seu e-mail" style="width:100%;padding:12px;margin:6px 0">
+<input id="login-senha" type="password" placeholder="Sua senha" style="width:100%;padding:12px;margin:6px 0">
+<button id="btn-entrar" style="width:100%;padding:14px">Entrar</button>
+<button id="btn-criar" style="width:100%;padding:14px;margin-top:8px">Primeiro acesso: criar minha conta</button>
+<p id="login-recado"></p>
+</div>
+<div id="app" style="display:none">
+
+<header>
+  <h1>Frota RAIO Horizonte</h1>
+  <div class="sub">KM, óleo e filtro — sem IA, só regras fixas</div>
+</header>
+<main>
+  <div class="resumo">
+    <div class="box"><b id="nTrocar">0</b><span>TROCAR AGORA</span></div>
+    <div class="box"><b id="nAtencao">0</b><span>ATENÇÃO</span></div>
+    <div class="box"><b id="nFalta">0</b><span>FALTA ATUALIZAR</span></div>
+    <div class="box"><b id="nConferir">0</b><span>CONFERIR</span></div>
+  </div>
+
+  <label for="arquivo" style="font-size:15px;color:var(--txt);font-weight:700">📄 PDF do dia</label>
+  <input type="file" id="arquivo" accept="application/pdf,.pdf" style="width:100%;padding:14px;border:2px dashed var(--info);border-radius:12px;background:#0f1419;color:var(--txt);font-size:15px">
+  <div id="recado" class="aviso" style="margin:8px 0">Toque no campo acima e escolha o PDF.</div>
+  <button class="sec" id="btnTeste">Testar com relatório falso</button>
+
+  <section id="previa">
+    <h2 style="margin:0 0 8px;font-size:17px">Confira antes de gravar</h2>
+    <div id="previaCorpo"></div>
+    <button id="btnConfirmar">Confirmar e gravar</button>
+    <button class="sec" id="btnCancelar">Cancelar</button>
+  </section>
+
+  <input type="search" id="busca" placeholder="Buscar por prefixo ou placa">
+  <div id="lista"></div>
+
+  <button class="sec" id="btnExportar">Exportar planilha (CSV)</button>
+  <button class="perigo" id="btnReset">Voltar para a base de 17/12/2026</button>
+  <p class="aviso">Os dados ficam guardados neste aparelho/navegador. O PDF é lido aqui e descartado: o painel guarda só unidade, KM e data. Sem nomes de policiais. Faça a exportação de vez em quando como cópia de segurança.</p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+"use strict";
+const PARAMS = {"XT660":{oleo:3000,filtro:6000},"Africa Twin":{oleo:3000,filtro:6000},"VTR":{oleo:5000,filtro:10000}};
+const MARGEM = 500;
+const BASE = [];
+
+const CHAVE = "raioFrotaV1";
+let frota = carregar();
+let previa = null;
+
+function carregar(){
+  try{ const s = localStorage.getItem(CHAVE); if(s) return JSON.parse(s); }catch(e){}
+  return JSON.parse(JSON.stringify(BASE));
+}
+function salvar(){ try{ localStorage.setItem(CHAVE, JSON.stringify(frota)); }catch(e){}
+  if(window._docFrota) window._docFrota.set({veiculos:frota, atualizado:new Date().toISOString()}).catch(()=>{});
+}
+function fmt(n){ return n==null ? "—" : n.toLocaleString("pt-BR"); }
+
+function alerta(v, campo, intervalo){
+  if(v.km_atual==null) return {classe:"mut", texto:"Sem leitura"};
+  if(v[campo]==null) return {classe:"mut", texto:"Informar últ. troca"};
+  const falta = (v[campo]+intervalo) - v.km_atual;
+  if(falta<=0) return {classe:"bad", texto:"TROCAR AGORA"};
+  if(falta<=MARGEM) return {classe:"warn", texto:"Atenção: faltam "+fmt(falta)+" km"};
+  return {classe:"ok", texto:"OK: faltam "+fmt(falta)+" km"};
+}
+function piorClasse(v){
+  const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
+  if(a.classe==="bad"||b.classe==="bad"||v.status_dia==="Conferir") return "bad";
+  if(a.classe==="warn"||b.classe==="warn") return "warn";
+  if(a.classe==="ok"&&b.classe==="ok") return "ok";
+  return "";
+}
+
+function desenhar(){
+  const busca = (document.getElementById("busca").value||"").toUpperCase();
+  let trocar=0, atencao=0, falta=0, conferir=0;
+  for(const v of frota){
+    const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
+    if(a.classe==="bad"||b.classe==="bad") trocar++;
+    else if(a.classe==="warn"||b.classe==="warn") atencao++;
+    if(v.status_dia==="Falta atualizar") falta++;
+    if(v.status_dia==="Conferir") conferir++;
+  }
+  nTrocar.textContent=trocar; nAtencao.textContent=atencao; nFalta.textContent=falta; nConferir.textContent=conferir;
+  lista.innerHTML = frota
+    .filter(v=>!busca || v.prefixo.includes(busca) || v.placa.replace(" ","").includes(busca.replace(" ","")))
+    .map(v=>{
+      const oleo=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo);
+      const filtro=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
+      return `<article class="card ${piorClasse(v)}">
+        <div class="topo"><div><div class="prefixo">${v.prefixo}</div><div class="placa">${v.placa} · ${v.tipo}</div></div>
+        <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${v.status_dia}</div></div></div>
+        ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${v.motivo}</div>`:""}
+        <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
+        <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span></div>
+        <details><summary>Editar / registrar troca</summary>
+          <label>KM atual</label><input type="number" id="km-${v.prefixo}" value="${v.km_atual??""}">
+          <label>KM da última troca de óleo</label><input type="number" id="oleo-${v.prefixo}" value="${v.ultimo_oleo_km??""}">
+          <label>KM da última troca de filtro</label><input type="number" id="filtro-${v.prefixo}" value="${v.ultimo_filtro_km??""}">
+          <button onclick="salvarEdicao('${v.prefixo}')">Salvar</button>
+          <div class="dois">
+            <button class="sec" onclick="troquei('${v.prefixo}','ultimo_oleo_km')">Troquei óleo hoje</button>
+            <button class="sec" onclick="troquei('${v.prefixo}','ultimo_filtro_km')">Troquei filtro hoje</button>
+          </div>
+        </details></article>`;
+    }).join("");
+}
+function num(id){ const x=document.getElementById(id).value.trim(); return x===""?null:parseInt(x,10); }
+function salvarEdicao(prefixo){
+  const v=frota.find(x=>x.prefixo===prefixo);
+  const novoKm=num("km-"+prefixo);
+  if(v.km_atual!=null && novoKm!=null && novoKm<v.km_atual){
+    if(!confirm("ERRO: o KM novo ("+fmt(novoKm)+") é menor que o anterior ("+fmt(v.km_atual)+"). Isso costuma ser erro de digitação. Gravar mesmo assim?")) return;
+  }
+  v.km_atual=novoKm; v.ultimo_oleo_km=num("oleo-"+prefixo); v.ultimo_filtro_km=num("filtro-"+prefixo);
+  if(v.km_atual!=null && v.status_dia==="Falta atualizar") v.status_dia="Atualizado manual";
+  salvar(); desenhar();
+}
+function troquei(prefixo,campo){
+  const v=frota.find(x=>x.prefixo===prefixo);
+  if(v.km_atual==null){ alert("Primeiro informe o KM atual dessa unidade."); return; }
+  v[campo]=v.km_atual; salvar(); desenhar();
+}
+
+/* ===== Leitor por regras fixas (sem IA) ===== */
+function paraInt(s){ return parseInt(String(s).replace(/[.\s]/g,""),10); }
+function lerRegistros(texto){
+  const registros={}; let turno=null; let naTabela=false;
+  const temTitulo=/RELA[ÇC][ÃA]O\s+DE\s+MR/i.test(texto);
+  let naSecao=!temTitulo;
+  for(const linha of texto.split(/\r?\n/)){
+    if(/RELA[ÇC][ÃA]O\s+DE\s+MR/i.test(linha)){ naSecao=true; continue; }
+    if(naSecao && temTitulo && /\bIII\s+PARTE\b/i.test(linha)) break;
+    if(!naSecao) continue;
+    const mt=linha.match(/TURNO[^A-Z0-9]*([AB])\b/i);
+    if(mt){ turno=mt[1].toUpperCase(); naTabela=false; continue; }
+    if(turno && /PREFIXO.*KM\s*INICIAL/i.test(linha)){ naTabela=true; continue; }
+    if(!naTabela){
+      if(turno && /^\s*(VTRA|MR)\s*\d{3,4}\b/i.test(linha)) naTabela=true;
+      else continue;
+    }
+    if(!linha.trim()){ naTabela=false; turno=null; continue; }
+    const mp=linha.match(/^\s*(VTRA|MR)\s*(\d{3,4})\b/i);
+    if(!mp) continue;
+    const prefixo=mp[1].toUpperCase()+" "+mp[2];
+    const resto=linha.slice(mp.index+mp[0].length);
+    const valores={};
+    const re=/KM\s*(INICIAL|RODADO|ROD\.?|FINAL)\D{0,12}?(\d{1,3}(?:[.\s]\d{3})+|\d+)/gi;
+    let m; while((m=re.exec(resto))!==null){
+      const chave=/^ROD/i.test(m[1])?"rodado":m[1].toLowerCase();
+      valores[chave]=paraInt(m[2]);
+    }
+    if(Object.keys(valores).length<3){
+      const nums=(resto.match(/\d{1,3}(?:[.\s]\d{3})+|\d+/g)||[]).map(paraInt);
+      if(nums.length>=3){ valores.inicial=nums[0]; valores.final=nums[1]; valores.rodado=nums[2]; }
+    }
+    if(valores.inicial!=null && valores.rodado!=null && valores.final!=null){
+      registros[prefixo]=registros[prefixo]||{};
+      if(!registros[prefixo][turno]) registros[prefixo][turno]=valores;
+    }
+  }
+  return registros;
+}
+function aplicar(base, registros){
+  return base.map(v=>{
+    const item=Object.assign({},v);
+    const turnos=registros[v.prefixo]||{};
+    const escolhido=turnos.B?"B":(turnos.A?"A":null);
+    if(!escolhido){ item.status_dia="Falta atualizar"; return item; }
+    const r=turnos[escolhido];
+    const erros=[];
+    if(v.km_atual!=null && r.final<v.km_atual){
+      erros.push("ERRO: KM novo ("+fmt(r.final)+") menor que o anterior ("+fmt(v.km_atual)+"). Não gravei.");
+    }
+    if(r.inicial+r.rodado!==r.final){
+      erros.push("ERRO: a conta não fecha. "+fmt(r.inicial)+" + "+fmt(r.rodado)+" = "+fmt(r.inicial+r.rodado)+", mas o KM final lido foi "+fmt(r.final)+". Não gravei.");
+    }
+    if(erros.length){
+      item.status_dia="Conferir";
+      item.motivo=erros.join(" ");
+    }else{
+      item.status_dia="Atualizado (Turno "+escolhido+")"; item.km_atual=r.final; delete item.motivo;
+    }
+    return item;
+  });
+}
+function mostrarPrevia(nova){
+  previa=nova;
+  const erros=nova.filter(v=>v.status_dia==="Conferir").length;
+  const linhas=nova.map((v,i)=>{
+    const antes=frota[i].km_atual;
+    const cor=v.status_dia==="Conferir"?' style="color:#ff9a9a;font-weight:700"':"";
+    return `<tr${cor}><td>${v.prefixo}</td><td>${fmt(antes)} → <b>${fmt(v.km_atual)}</b></td><td>${v.status_dia}${v.motivo?"<br><small>"+v.motivo+"</small>":""}</td></tr>`;
+  }).join("");
+  previaCorpo.innerHTML=(erros?`<p style="color:#ff9a9a;font-weight:700">⚠️ ${erros} erro(s) para conferir. Essas unidades não serão atualizadas.</p>`:"")+"<table>"+linhas+"</table>";
+  document.getElementById("previa").style.display="block";
+  document.getElementById("previa").scrollIntoView({behavior:"smooth"});
+}
+
+async function textoDoPdf(arquivo){
+  if(!window.pdfjsLib) throw new Error("A biblioteca de leitura de PDF não carregou. Confira a internet e tente de novo.");
+  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const dados=await arquivo.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:dados}).promise;
+  let texto="";
+  for(let p=1;p<=pdf.numPages;p++){
+    const pagina=await pdf.getPage(p);
+    const conteudo=await pagina.getTextContent();
+    const linhas={};
+    for(const item of conteudo.items){
+      const y=Math.round(item.transform[5]);
+      linhas[y]=linhas[y]||[]; linhas[y].push({x:item.transform[4],s:item.str});
+    }
+    for(const y of Object.keys(linhas).sort((a,b)=>b-a)){
+      texto+=linhas[y].sort((a,b)=>a.x-b.x).map(o=>o.s).join(" ")+"\n";
+    }
+  }
+  return texto;
+}
+
+const TEXTO_TESTE = [
+"TURNO A",
+"VTRA 106 KM INICIAL 100000 KM RODADO 50 KM FINAL 100050",
+"MR 2133 KM INICIAL 200000 KM RODADO 40 KM FINAL 200040",
+"MR 2585 KM INICIAL 300000 KM RODADO 30 KM FINAL 300030",
+"TURNO B",
+"VTRA 106 KM INICIAL 100050 KM RODADO 20 KM FINAL 100999",
+"MR 2133 KM INICIAL 200040 KM RODADO 70 KM FINAL 200110"
+].join("\n");
+
+if(typeof document!=="undefined"){
+  document.getElementById("busca").addEventListener("input",desenhar);
+  const recado=document.getElementById("recado");
+  document.getElementById("arquivo").addEventListener("change",async e=>{
+    const f=e.target.files[0];
+    if(!f){ recado.textContent="Nenhum PDF escolhido."; return; }
+    recado.textContent="Lendo "+f.name+" ...";
+    try{
+      const texto=await textoDoPdf(f);
+      const registros=lerRegistros(texto);
+      const achados=Object.keys(registros).length;
+      recado.textContent=achados
+        ? "PDF lido. Achei "+achados+" unidade(s). Confira abaixo antes de gravar."
+        : "PDF lido, mas não achei nenhuma unidade. Pode ser PDF escaneado como foto ou formato diferente. Manda esse PDF aqui na conversa que eu confiro.";
+      mostrarPrevia(aplicar(frota, registros));
+    }catch(err){
+      recado.textContent="Não consegui ler esse PDF: "+err.message+" Se abrir dentro do aplicativo e travar, baixe o painel e abra no Chrome.";
+    }
+    e.target.value="";
+  });
+  document.getElementById("btnTeste").onclick=()=>mostrarPrevia(aplicar(frota, lerRegistros(TEXTO_TESTE)));
+  document.getElementById("btnConfirmar").onclick=()=>{
+    if(!previa) return;
+    frota=previa; previa=null;
+    document.getElementById("previa").style.display="none";
+    salvar(); desenhar(); alert("Gravado.");
+  };
+  document.getElementById("btnCancelar").onclick=()=>{
+    previa=null; document.getElementById("previa").style.display="none";
+  };
+  document.getElementById("btnExportar").onclick=()=>{
+    const cab="prefixo;placa;tipo;km_atual;status;ultimo_oleo_km;ultimo_filtro_km\n";
+    const corpo=frota.map(v=>[v.prefixo,v.placa,v.tipo,v.km_atual??"",v.status_dia,v.ultimo_oleo_km??"",v.ultimo_filtro_km??""].join(";")).join("\n");
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob(["\ufeff"+cab+corpo],{type:"text/csv;charset=utf-8"}));
+    a.download="frota-raio.csv"; a.click(); URL.revokeObjectURL(a.href);
+  };
+  document.getElementById("btnReset").onclick=()=>{
+    if(!confirm("Voltar para a base de 17/12/2026? As edições feitas aqui serão apagadas.")) return;
+    frota=JSON.parse(JSON.stringify(BASE)); salvar(); desenhar();
+  };
+  desenhar();
+}
+</script>
+</div>
+</body>
+</html>
