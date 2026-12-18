@@ -36,6 +36,13 @@
   #previaCriacao{display:none;background:#14202b;border:1px solid var(--info);border-radius:12px;padding:12px;margin:12px 0}
   #formAdicionar{display:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
   #formAdicionar input[type=text],#formAdicionar input[type=number],#formAdicionar select{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:#0f1419;color:var(--txt);font-size:16px}
+  .card{cursor:pointer} .card details{cursor:default}
+  #ficha{display:none;position:fixed;inset:0;background:var(--bg);z-index:20;overflow-y:auto;padding:14px}
+  #ficha .dentro{max-width:760px;margin:0 auto}
+  #ficha input[type=text],#ficha input[type=number],#ficha input[type=date],#ficha textarea{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:#0f1419;color:var(--txt);font-size:16px;font-family:inherit}
+  .registro{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--info);border-radius:10px;padding:10px 12px;margin:8px 0}
+  .registro .quando{color:var(--mut);font-size:13px}
+  .registro .texto{font-size:15px;margin-top:4px;white-space:pre-wrap}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -120,6 +127,7 @@ Crie a lista das suas unidades. É uma vez só.<br><br>
 <label style="display:block;background:#1f6feb;color:#fff;text-align:center;padding:14px;border-radius:10px;font-weight:700;cursor:pointer">Escolher o arquivo da lista
 <input type="file" onchange="importarBase(this)" style="display:block;width:100%;margin-top:10px;padding:12px;font-size:15px"></label>
 </div>
+  <section id="ficha"><div class="dentro" id="fichaCorpo"></div></section>
   <p class="aviso">Os dados ficam guardados na sua conta (login), então você acessa de outro celular ou PC com o mesmo e-mail e senha. O PDF é lido aqui e descartado: o painel guarda só unidade, KM e data. Sem nomes de policiais. Faça a exportação de vez em quando como cópia de segurança.</p>
 </main>
 
@@ -167,6 +175,8 @@ function corrigirBase(){
     if(!v.etiqueta){ v.etiqueta="Operacional"; mudou=true; }
     if(!PARAMS[v.tipo]){ v.tipo="XT660"; mudou=true; }
     if(v.placa==null){ v.placa=""; mudou=true; }
+    if(v.cartao_abastecimento==null){ v.cartao_abastecimento=""; mudou=true; }
+    if(!Array.isArray(v.historico)){ v.historico=[]; mudou=true; }
   }
   if(mudou) salvar();
 }
@@ -190,14 +200,15 @@ function desenhar(){
     .map(v=>{
       const oleo=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo);
       const filtro=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
-      return `<article class="card ${piorClasse(v)}">
+      return `<article class="card ${piorClasse(v)}" onclick="abrirFicha('${esc(v.prefixo)}')" title="Toque para abrir a ficha">
         <div class="topo"><div><div class="prefixo">${v.prefixo}</div><div class="placa">${v.placa} · ${v.tipo} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${v.etiqueta||"Operacional"}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+v.cautelado_nome:""}</span></div></div>
         <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${v.status_dia}</div></div>
-        <button class="lixo" title="Excluir veículo" aria-label="Excluir ${esc(v.prefixo)}" onclick="excluirVeiculo('${esc(v.prefixo)}')">🗑️</button></div>
+        <button class="lixo" title="Excluir veículo" aria-label="Excluir ${esc(v.prefixo)}" onclick="event.stopPropagation();excluirVeiculo('${esc(v.prefixo)}')">🗑️</button></div>
         ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${v.motivo}</div>`:""}
         <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
         <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span></div>
-        <details><summary>Editar / registrar troca</summary>
+        <div class="linha aviso">Toque no cartão para abrir a ficha, cartão de abastecimento e serviços ›</div>
+        <details onclick="event.stopPropagation()"><summary>Editar / registrar troca</summary>
           <label>Tipo</label><select id="tipo-${v.prefixo}" style="width:100%;padding:10px;font-size:15px">
             ${["XT660","Africa Twin","Falcon","VTR"].map(t=>`<option ${v.tipo===t?"selected":""}>${t}</option>`).join("")}
           </select>
@@ -238,9 +249,94 @@ function troquei(prefixo,campo){
   if(resp===null) return;
   const km=parseInt(String(resp).replace(/\D/g,""),10);
   if(!km){ alert("KM inválido, nada foi gravado."); return; }
+  const oficina=prompt("Oficina da troca de "+nome+"? Pode deixar em branco ou cancelar se não quiser escrever.","");
   v[campo]=km;
   if(v.km_atual==null||km>v.km_atual) v.km_atual=km;
-  salvar(); desenhar();
+  adicionarRegistro(v,{tipo:campo==="ultimo_oleo_km"?"oleo":"filtro",
+    texto:campo==="ultimo_oleo_km"?"Troca de óleo":"Troca de filtro",
+    km:km, data:hojeISO(), oficina:(oficina||"").trim()});
+  salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
+}
+
+
+/* ===== Ficha do veículo: cartão de abastecimento, serviços e linha do tempo ===== */
+let fichaPrefixo=null;
+function hojeISO(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function fmtData(iso){ if(!iso) return ""; const p=String(iso).split("-"); return p.length===3 ? p[2]+"/"+p[1]+"/"+p[0] : iso; }
+function adicionarRegistro(v,reg){
+  if(!Array.isArray(v.historico)) v.historico=[];
+  reg.id=Date.now()+"-"+Math.random().toString(36).slice(2,8);
+  reg.criado=new Date().toISOString();
+  v.historico.push(reg);
+  v.historico.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) || String(b.criado||"").localeCompare(String(a.criado||"")));
+}
+function abrirFicha(prefixo){ fichaPrefixo=prefixo; desenharFicha();
+  const f=document.getElementById("ficha"); f.style.display="block"; f.scrollTop=0; }
+function fecharFicha(){ fichaPrefixo=null; document.getElementById("ficha").style.display="none"; }
+function desenharFicha(){
+  const v=frota.find(x=>x.prefixo===fichaPrefixo);
+  if(!v){ fecharFicha(); return; }
+  corrigirBase();
+  const oleo=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo);
+  const filtro=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
+  const hist=(v.historico||[]).slice().sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) || String(b.criado||"").localeCompare(String(a.criado||"")));
+  document.getElementById("fichaCorpo").innerHTML=`
+    <button class="sec" onclick="fecharFicha()">‹ Voltar para a lista</button>
+    <div class="topo" style="margin-top:8px"><div><div class="prefixo" style="font-size:24px">${esc(v.prefixo)}</div>
+    <div class="placa">${esc(v.placa)} · ${esc(v.tipo)} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${esc(v.etiqueta||"Operacional")}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+esc(v.cautelado_nome):""}</span></div></div>
+    <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${esc(v.status_dia||"")}</div></div></div>
+    ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${esc(v.motivo)}</div>`:""}
+    <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_oleo_km)} km</span></div>
+    <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_filtro_km)} km</span></div>
+    <div class="dois">
+      <button class="sec" onclick="troquei('${esc(v.prefixo)}','ultimo_oleo_km')">Troquei óleo hoje</button>
+      <button class="sec" onclick="troquei('${esc(v.prefixo)}','ultimo_filtro_km')">Troquei filtro hoje</button>
+    </div>
+    <h2 style="font-size:17px;margin:18px 0 4px">Cartão de abastecimento</h2>
+    <label>Número do cartão</label>
+    <input type="text" id="fichaCartao" value="${esc(v.cartao_abastecimento||"")}" placeholder="Número do cartão" autocomplete="off">
+    <button onclick="salvarCartao()">Salvar cartão</button>
+    <h2 style="font-size:17px;margin:18px 0 4px">Registrar serviço</h2>
+    <label>Serviço realizado (escreva por extenso)</label>
+    <textarea id="servTexto" rows="3" placeholder="Ex.: troca da relação, pastilha de freio dianteira..."></textarea>
+    <div class="dois">
+      <div><label>KM</label><input type="number" id="servKm" value="${v.km_atual==null?"":v.km_atual}"></div>
+      <div><label>Data</label><input type="date" id="servData" value="${hojeISO()}"></div>
+    </div>
+    <label>Nome da oficina</label><input type="text" id="servOficina" placeholder="Oficina">
+    <button onclick="registrarServico()">Salvar serviço na linha do tempo</button>
+    <h2 style="font-size:17px;margin:18px 0 4px">Linha do tempo</h2>
+    ${hist.length ? hist.map(r=>`
+      <div class="registro"><div class="topo"><div class="quando">${esc(fmtData(r.data))}${r.km!=null?" · "+fmt(r.km)+" km":""}${r.oficina?" · "+esc(r.oficina):""}</div>
+      <button class="lixo" title="Apagar registro" aria-label="Apagar registro" onclick="excluirRegistro('${esc(r.id||"")}')">🗑️</button></div>
+      <div class="texto">${r.tipo==="oleo"?"🛢️ ":r.tipo==="filtro"?"🔧 ":""}${esc(r.texto)}</div></div>`).join("")
+      : '<p class="aviso">Nenhum serviço registrado ainda. Trocas de óleo e filtro salvas pelos botões entram aqui sozinhas.</p>'}
+  `;
+}
+function salvarCartao(){
+  const v=frota.find(x=>x.prefixo===fichaPrefixo); if(!v) return;
+  v.cartao_abastecimento=document.getElementById("fichaCartao").value.trim();
+  salvar(); alert("Cartão de abastecimento salvo.");
+}
+function registrarServico(){
+  const v=frota.find(x=>x.prefixo===fichaPrefixo); if(!v) return;
+  const texto=document.getElementById("servTexto").value.trim();
+  if(!texto){ alert("Escreva o serviço realizado."); return; }
+  const kmTxt=document.getElementById("servKm").value.trim();
+  adicionarRegistro(v,{tipo:"servico", texto:texto,
+    km:kmTxt===""?null:parseInt(kmTxt,10),
+    data:document.getElementById("servData").value||"",
+    oficina:document.getElementById("servOficina").value.trim()});
+  salvar(); desenharFicha();
+  alert("Serviço registrado na linha do tempo.");
+}
+function excluirRegistro(id){
+  const v=frota.find(x=>x.prefixo===fichaPrefixo); if(!v) return;
+  const r=(v.historico||[]).find(x=>x.id===id); if(!r) return;
+  if(!confirm("Apagar este registro?\n"+(r.texto||""))) return;
+  if(!confirm("Tem certeza? Só este registro será apagado.")) return;
+  v.historico=v.historico.filter(x=>x.id!==id);
+  salvar(); desenharFicha();
 }
 
 /* ===== Leitor por regras fixas (sem IA) ===== */
@@ -369,7 +465,7 @@ function criarListaDoTexto(texto){
     if(!v && placa && porPlaca[placa]) v=porPlaca[placa];   // mesma placa, prefixo escrito de outro jeito
     if(!v){
       v={prefixo:prefixo, placa:placa||"", tipo:prefixo.indexOf("VTRA")===0?"VTR":"XT660",
-         etiqueta:"Operacional", cautelado_nome:"", km_atual:null,
+         etiqueta:"Operacional", cautelado_nome:"", km_atual:null, cartao_abastecimento:"", historico:[],
          ultimo_oleo_km:null, ultimo_filtro_km:null, status_dia:"Falta atualizar"};
       ordem.push(v);
     }
@@ -518,7 +614,7 @@ function adicionarVeiculo(){
     cautelado_nome:document.getElementById("novoNome").value.trim(),
     etiqueta_manual:true,
     km_atual:kmTxt===""?null:parseInt(kmTxt,10),
-    ultimo_oleo_km:null, ultimo_filtro_km:null,
+    ultimo_oleo_km:null, ultimo_filtro_km:null, cartao_abastecimento:"", historico:[],
     status_dia:kmTxt===""?"Falta atualizar":"Atualizado manual"
   });
   document.getElementById("formAdicionar").style.display="none";
@@ -530,6 +626,7 @@ function excluirVeiculo(prefixo){
   if(!confirm("Excluir "+prefixo+"?")) return;
   if(!confirm("Tem certeza? Isso apaga o veículo e o histórico dele.")) return;
   frota=frota.filter(v=>v.prefixo!==prefixo);
+  if(fichaPrefixo===prefixo) fecharFicha();
   salvar(); desenhar();
 }
 
@@ -650,8 +747,8 @@ if(typeof document!=="undefined"){
     previa=null; document.getElementById("previa").style.display="none";
   };
   document.getElementById("btnExportar").onclick=()=>{
-    const cab="prefixo;placa;tipo;km_atual;status;ultimo_oleo_km;ultimo_filtro_km\n";
-    const corpo=frota.map(v=>[v.prefixo,v.placa,v.tipo,v.km_atual??"",v.status_dia,v.ultimo_oleo_km??"",v.ultimo_filtro_km??""].join(";")).join("\n");
+    const cab="prefixo;placa;tipo;km_atual;status;ultimo_oleo_km;ultimo_filtro_km;cartao_abastecimento\n";
+    const corpo=frota.map(v=>[v.prefixo,v.placa,v.tipo,v.km_atual??"",v.status_dia,v.ultimo_oleo_km??"",v.ultimo_filtro_km??"",v.cartao_abastecimento||""].join(";")).join("\n");
     const a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob(["\ufeff"+cab+corpo],{type:"text/csv;charset=utf-8"}));
     a.download="frota-raio.csv"; a.click(); URL.revokeObjectURL(a.href);
