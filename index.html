@@ -74,6 +74,8 @@
   #tela-login{max-width:420px;margin:56px auto;padding:24px 22px;background:var(--card);border:1px solid var(--line);border-radius:24px;width:calc(100% - 40px)}
   #tela-login h1{font-size:24px} #tela-login p{color:var(--mut)}
   #login-recado{color:var(--warn);min-height:20px}
+  #tela-abrindo{min-height:70vh;display:grid;place-items:center;text-align:center;color:var(--mut)}
+  #tela-abrindo b{color:var(--txt);font-size:20px;display:block;margin-bottom:6px}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -81,7 +83,8 @@
 <script src="config.js"></script>
 </head>
 <body>
-<div id="tela-login">
+<div id="tela-abrindo"><div><b>Painel da Frota</b>Abrindo sua frota…</div></div>
+<div id="tela-login" style="display:none">
 <h1>Painel da Frota</h1>
 <p>Entre com seu e-mail e senha.</p>
 <input id="login-email" type="email" placeholder="Seu e-mail" style="margin:6px 0">
@@ -163,6 +166,7 @@ Crie a lista das suas unidades. É uma vez só.<br><br>
   <p class="aviso">Os dados ficam guardados na sua conta (login), então você acessa de outro celular ou PC com o mesmo e-mail e senha. O PDF é lido aqui e descartado: o painel guarda só unidade, KM e data. Sem nomes de policiais. Faça a exportação de vez em quando como cópia de segurança.</p>
   <div id="menuMais">
     <b>Mais opções</b>
+    <p class="aviso" id="contaAtual" style="margin:4px 0 8px"></p>
     <button class="sec" id="btnAdicionar">➕ Adicionar veículo</button>
     <button class="sec" id="btnExportar">Exportar planilha (CSV)</button>
     <button class="perigo" id="btnSair">Sair da conta</button>
@@ -868,8 +872,10 @@ if(typeof document!=="undefined"){
   document.getElementById("navMais").onclick=()=>{ menuMais.style.display=menuMais.style.display==="block"?"none":"block"; };
   document.getElementById("navFrota").onclick=()=>{ menuMais.style.display="none"; window.scrollTo({top:0,behavior:"smooth"}); };
   document.getElementById("btnSair").onclick=async()=>{
-    if(!confirm("Sair da conta neste aparelho? Seus dados ficam guardados na conta.")) return;
+    if(!confirm("Sair da conta neste aparelho? Seus dados ficam guardados na conta e a tela de login volta a aparecer.")) return;
     try{ await firebase.auth().signOut(); }catch(e){}
+    // Apaga a copia local para outra conta neste aparelho nao ver esta frota.
+    try{ localStorage.removeItem(CHAVE); localStorage.removeItem(CHAVE+"DocData"); }catch(e){}
     location.reload();
   };
   document.getElementById("btnAdicionarTopo").onclick=()=>document.getElementById("btnAdicionar").click();
@@ -905,14 +911,29 @@ if(typeof document!=="undefined"){
 // ---- Login e nuvem (Firebase) ----
 (function(){
   const recado=document.getElementById('login-recado');
-  if(!window.FIREBASE_CONFIG || !window.FIREBASE_CONFIG.apiKey){
+  // Se o login demorar a responder (sem internet, por exemplo), mostra a
+  // tela de login em vez de ficar parado na tela de abertura.
+  setTimeout(()=>{
+    const abrindo=document.getElementById('tela-abrindo');
+    if(abrindo.style.display!=='none'){
+      abrindo.style.display='none';
+      document.getElementById('tela-login').style.display='block';
+    }
+  },8000);
+  if(!window.firebase || !window.FIREBASE_CONFIG || !window.FIREBASE_CONFIG.apiKey){
+    document.getElementById('tela-abrindo').style.display='none';
+    document.getElementById('tela-login').style.display='block';
     recado.textContent='Falta a configuracao do Firebase.'; return;
   }
   firebase.initializeApp(window.FIREBASE_CONFIG);
   const auth=firebase.auth(), db=firebase.firestore();
+  // Sessao guardada neste aparelho: entra direto, sem tela de login,
+  // ate a pessoa tocar em "Sair da conta". A senha nao e guardada.
+  const sessaoGuardada=auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
   document.getElementById('btn-entrar').onclick=async()=>{
     recado.textContent='Entrando...';
     try{
+      await sessaoGuardada;
       await auth.signInWithEmailAndPassword(
         document.getElementById('login-email').value.trim(),
         document.getElementById('login-senha').value);
@@ -921,15 +942,24 @@ if(typeof document!=="undefined"){
   document.getElementById('btn-criar').onclick=async()=>{
     recado.textContent='Criando sua conta...';
     try{
+      await sessaoGuardada;
       await auth.createUserWithEmailAndPassword(
         document.getElementById('login-email').value.trim(),
         document.getElementById('login-senha').value);
     }catch(e){ recado.textContent='Nao deu para criar: '+(e.code||e.message); }
   };
   auth.onAuthStateChanged(async(user)=>{
-    if(!user) return;
+    document.getElementById('tela-abrindo').style.display='none';
+    if(!user){
+      // Sem sessao (primeira vez ou depois de sair): ai sim mostra o login.
+      document.getElementById('app').style.display='none';
+      document.getElementById('tela-login').style.display='block';
+      return;
+    }
     document.getElementById('tela-login').style.display='none';
     document.getElementById('app').style.display='block';
+    const conta=document.getElementById('contaAtual');
+    if(conta) conta.textContent='Conta: '+(user.email||'');
     window._docFrota=db.collection('usuarios').doc(user.uid).collection('frota').doc('dados');
     try{
       const snap=await window._docFrota.get();
