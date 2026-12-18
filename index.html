@@ -59,10 +59,9 @@
     <div class="box"><b id="nConferir">0</b><span>CONFERIR</span></div>
   </div>
 
-  <label for="arquivo" style="font-size:15px;color:var(--txt);font-weight:700">📄 PDF do dia</label>
-  <input type="file" id="arquivo" accept="application/pdf,.pdf" style="width:100%;padding:14px;border:2px dashed var(--info);border-radius:12px;background:#0f1419;color:var(--txt);font-size:15px">
-  <div id="recado" class="aviso" style="margin:8px 0">Toque no campo acima e escolha o PDF.</div>
-  <button class="sec" id="btnTeste">Testar o leitor com exemplo</button>
+  <button id="btnCarregarKm" style="font-size:18px;padding:16px">📄 Carregar os KM</button>
+  <input type="file" id="arquivo" accept="application/pdf,.pdf" style="display:none">
+  <div id="recado" class="aviso" style="margin:8px 0">Toque no botão e escolha o PDF do dia. Ele lê os KM e mostra para conferir antes de gravar.</div>
 
   <section id="previa">
     <h2 style="margin:0 0 8px;font-size:17px">Confira antes de gravar</h2>
@@ -328,13 +327,7 @@ if(typeof document!=="undefined"){
     }
     e.target.value="";
   });
-  document.getElementById("btnTeste").onclick=()=>{ previaExemplo=true;
-    mostrarPrevia(aplicar([
-      {prefixo:"VTRA 999",placa:"AAA 0000",tipo:"VTR",km_atual:100000,status_dia:"Exemplo",etiqueta:"Operacional",ultimo_oleo_km:null,ultimo_filtro_km:null},
-      {prefixo:"MR 9998",placa:"AAA 0001",tipo:"XT660",km_atual:200000,status_dia:"Exemplo",etiqueta:"Operacional",ultimo_oleo_km:null,ultimo_filtro_km:null},
-      {prefixo:"MR 9997",placa:"AAA 0002",tipo:"XT660",km_atual:300000,status_dia:"Exemplo",etiqueta:"Operacional",ultimo_oleo_km:null,ultimo_filtro_km:null}
-    ], lerRegistros(TEXTO_TESTE)));
-  };
+  document.getElementById("btnCarregarKm").onclick=()=>{ if(!frota.length){ alert("Primeiro importe a lista das unidades, logo abaixo."); return; } document.getElementById("arquivo").click(); };
   document.getElementById("btnConfirmar").onclick=()=>{
     if(!previa) return;
     if(previaExemplo){ alert("Isso e so um exemplo, nada foi gravado."); previa=null; previaExemplo=false; document.getElementById("previa").style.display="none"; return; }
