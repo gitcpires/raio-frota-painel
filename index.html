@@ -90,7 +90,7 @@ Falta carregar a lista das 20 unidades. É uma vez só.<br><br>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 "use strict";
-const PARAMS = {"XT660":{oleo:3000,filtro:6000},"Africa Twin":{oleo:3000,filtro:6000},"VTR":{oleo:5000,filtro:10000}};
+const PARAMS = {"XT660":{oleo:3000,filtro:6000},"Africa Twin":{oleo:3000,filtro:6000},"VTR":{oleo:5000,filtro:10000},"Falcon":{oleo:3000,filtro:6000}};
 const MARGEM = 500;
 const BASE = [];
 
@@ -123,7 +123,16 @@ function piorClasse(v){
   return "";
 }
 
+function corrigirBase(){
+  let mudou=false;
+  for(const v of frota){
+    if(v.prefixo==="MR 7013"){ if(v.tipo!=="Falcon"){v.tipo="Falcon";mudou=true;} if(v.etiqueta!=="ADM"){v.etiqueta="ADM";mudou=true;} }
+    else if(!v.etiqueta){ v.etiqueta="Operacional"; mudou=true; }
+  }
+  if(mudou) salvar();
+}
 function desenhar(){
+  corrigirBase();
   const cb=document.getElementById("caixaBase"); if(cb) cb.style.display=frota.length?"none":"block";
   const busca = (document.getElementById("busca").value||"").toUpperCase();
   let trocar=0, atencao=0, falta=0, conferir=0;
@@ -141,12 +150,15 @@ function desenhar(){
       const oleo=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo);
       const filtro=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
       return `<article class="card ${piorClasse(v)}">
-        <div class="topo"><div><div class="prefixo">${v.prefixo}</div><div class="placa">${v.placa} · ${v.tipo}</div></div>
+        <div class="topo"><div><div class="prefixo">${v.prefixo}</div><div class="placa">${v.placa} · ${v.tipo} <span class="tag ${v.etiqueta==="ADM"?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${v.etiqueta||"Operacional"}</span></div></div>
         <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${v.status_dia}</div></div></div>
         ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${v.motivo}</div>`:""}
         <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
         <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span></div>
         <details><summary>Editar / registrar troca</summary>
+          <label>Etiqueta</label><select id="etq-${v.prefixo}" style="width:100%;padding:10px;font-size:15px">
+            ${["Operacional","ADM","Cautelada"].map(e=>`<option ${v.etiqueta===e?"selected":""}>${e}</option>`).join("")}
+          </select>
           <label>KM atual</label><input type="number" id="km-${v.prefixo}" value="${v.km_atual??""}">
           <label>KM da última troca de óleo</label><input type="number" id="oleo-${v.prefixo}" value="${v.ultimo_oleo_km??""}">
           <label>KM da última troca de filtro</label><input type="number" id="filtro-${v.prefixo}" value="${v.ultimo_filtro_km??""}">
@@ -165,6 +177,7 @@ function salvarEdicao(prefixo){
   if(v.km_atual!=null && novoKm!=null && novoKm<v.km_atual){
     if(!confirm("ERRO: o KM novo ("+fmt(novoKm)+") é menor que o anterior ("+fmt(v.km_atual)+"). Isso costuma ser erro de digitação. Gravar mesmo assim?")) return;
   }
+  v.etiqueta=document.getElementById("etq-"+prefixo).value;
   v.km_atual=novoKm; v.ultimo_oleo_km=num("oleo-"+prefixo); v.ultimo_filtro_km=num("filtro-"+prefixo);
   if(v.km_atual!=null && v.status_dia==="Falta atualizar") v.status_dia="Atualizado manual";
   salvar(); desenhar();
