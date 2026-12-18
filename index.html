@@ -17,12 +17,12 @@
   button.sec{background:#26313c} button.perigo{background:#5a2b2b}
   input[type=search],input[type=number]{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0f1419;color:var(--txt);font-size:16px}
   .card{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--mut);border-radius:12px;padding:12px;margin:10px 0}
-  .card.ok{border-left-color:var(--ok)} .card.warn{border-left-color:var(--warn)} .card.bad{border-left-color:var(--bad)}
+  .card.ok{border-left-color:var(--ok)} .card.warn{border-left-color:var(--warn)} .card.warn2{border-left-color:#ff8c1a} .card.bad{border-left-color:var(--bad)}
   .topo{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
   .prefixo{font-size:18px;font-weight:700} .placa{color:var(--mut);font-size:13px}
   .km{font-size:17px;font-weight:600;text-align:right} .status{font-size:13px;color:var(--mut);text-align:right}
   .linha{font-size:14px;margin-top:7px} .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700}
-  .tag.ok{background:#173d27;color:#7fe0a8}.tag.warn{background:#463a10;color:#ffd35c}.tag.bad{background:#4a1d1d;color:#ff9a9a}.tag.mut{background:#26313c;color:var(--mut)}
+  .tag.ok{background:#173d27;color:#7fe0a8}.tag.warn{background:#463a10;color:#ffd35c}.tag.warn2{background:#4a2c0d;color:#ffb35c}.tag.bad{background:#4a1d1d;color:#ff9a9a}.tag.mut{background:#26313c;color:var(--mut)}
   details{margin-top:10px} summary{color:var(--info);font-size:14px;padding:6px 0}
   label{font-size:13px;color:var(--mut);display:block;margin:10px 0 4px}
   .dois{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -111,6 +111,7 @@ function alerta(v, campo, intervalo){
   if(v[campo]==null) return {classe:"mut", texto:"Informar últ. troca"};
   const falta = (v[campo]+intervalo) - v.km_atual;
   if(falta<=0) return {classe:"bad", texto:"TROCAR AGORA"};
+  if(falta<=250) return {classe:"warn2", texto:"Quase lá: faltam "+fmt(falta)+" km"};
   if(falta<=MARGEM) return {classe:"warn", texto:"Atenção: faltam "+fmt(falta)+" km"};
   return {classe:"ok", texto:"OK: faltam "+fmt(falta)+" km"};
 }
@@ -137,7 +138,7 @@ function desenhar(){
   for(const v of frota){
     const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
     if(a.classe==="bad"||b.classe==="bad") trocar++;
-    else if(a.classe==="warn"||b.classe==="warn") atencao++;
+    else if(a.classe==="warn"||b.classe==="warn"||a.classe==="warn2"||b.classe==="warn2") atencao++;
     if(v.status_dia==="Falta atualizar") falta++;
     if(v.status_dia==="Conferir") conferir++;
   }
@@ -189,8 +190,14 @@ function salvarEdicao(prefixo){
 }
 function troquei(prefixo,campo){
   const v=frota.find(x=>x.prefixo===prefixo);
-  if(v.km_atual==null){ alert("Primeiro informe o KM atual dessa unidade."); return; }
-  v[campo]=v.km_atual; salvar(); desenhar();
+  const nome=campo==="ultimo_oleo_km"?"óleo":"filtro";
+  const resp=prompt("KM da troca de "+nome+" da "+prefixo+"? Corrija se o KM não estiver atualizado.", v.km_atual==null?"":v.km_atual);
+  if(resp===null) return;
+  const km=parseInt(String(resp).replace(/\D/g,""),10);
+  if(!km){ alert("KM inválido, nada foi gravado."); return; }
+  v[campo]=km;
+  if(v.km_atual==null||km>v.km_atual) v.km_atual=km;
+  salvar(); desenhar();
 }
 
 /* ===== Leitor por regras fixas (sem IA) ===== */
