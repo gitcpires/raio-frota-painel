@@ -289,8 +289,12 @@ function desenhar(){
   const visiveis = frota
     .filter(v=>filtroEtiqueta==="Todas" || (filtroEtiqueta==="Cautelada" ? (v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM") : filtroEtiqueta==="ADM" ? (v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM") : (v.etiqueta||"Operacional")===filtroEtiqueta))
     .filter(v=>!busca || v.prefixo.includes(busca) || v.placa.replace(" ","").includes(busca.replace(" ","")));
+  // Lista principal: TODAS as unidades do filtro/busca, em ordem de prefixo.
+  // Carrossel: atalho so com pendentes (repete quem esta na lista, pedido dele).
+  const porPrefixo=(a,b)=>String(a.prefixo).localeCompare(String(b.prefixo),"pt-BR",{numeric:true});
+  visiveis.sort(porPrefixo);
   const atencaoLista=visiveis.filter(precisaAtencao);
-  const emDia=visiveis.filter(v=>!precisaAtencao(v));
+  const tituloLista={Todas:"Todas as unidades",Operacional:"Operacionais",Cautelada:"Cauteladas",ADM:"ADM"}[filtroEtiqueta]||"Todas as unidades";
   const cartaoAtencao=v=>{
     const t=textoAtencao(v);
     return `<article class="hcard" onclick="abrirFicha('${esc(v.prefixo)}')" title="Toque para abrir a ficha">
@@ -330,7 +334,7 @@ function desenhar(){
   lista.innerHTML =
     (atencaoLista.length?`<div class="sec"><b>Precisam de atenção</b><span>${atencaoLista.length}</span></div>
       <div class="hscroll">${atencaoLista.map(cartaoAtencao).join("")}</div>`:"") +
-    (emDia.length?`<div class="sec"><b>Em dia</b><span>${emDia.length}</span></div>`+emDia.map(cartaoLista).join(""):"") +
+    (visiveis.length?`<div class="sec"><b>${tituloLista}</b><span>${visiveis.length}</span></div>`+visiveis.map(cartaoLista).join(""):"") +
     (!visiveis.length && total?'<p class="aviso">Nenhum veículo neste filtro/busca.</p>':"");
 }
 function num(id){ const x=document.getElementById(id).value.trim(); return x===""?null:parseInt(x,10); }
