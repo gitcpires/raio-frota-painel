@@ -169,6 +169,7 @@ Crie a lista das suas unidades. É uma vez só.<br><br>
     <p class="aviso" id="contaAtual" style="margin:4px 0 8px"></p>
     <button class="sec" id="btnAdicionar">➕ Adicionar veículo</button>
     <button class="sec" id="btnExportar">Exportar planilha (CSV)</button>
+    <button class="sec" id="btnDesfazer" style="display:none">↩️ Desfazer última importação</button>
     <button class="perigo" id="btnSair">Sair da conta</button>
   </div>
   <nav class="nav">
@@ -195,9 +196,25 @@ function carregar(){
 }
 let ultimaDocData=null;
 try{ ultimaDocData=localStorage.getItem(CHAVE+"DocData")||null; }catch(e){}
+let backupImportacao=null;
+try{ const b=localStorage.getItem(CHAVE+"Backup"); if(b) backupImportacao=JSON.parse(b); }catch(e){}
 function salvar(){ try{ localStorage.setItem(CHAVE, JSON.stringify(frota));
-    if(ultimaDocData) localStorage.setItem(CHAVE+"DocData", ultimaDocData); }catch(e){}
-  if(window._docFrota) window._docFrota.set({veiculos:frota, ultimaImportacao:ultimaDocData||null, atualizado:new Date().toISOString()}).catch(()=>{});
+    if(ultimaDocData) localStorage.setItem(CHAVE+"DocData", ultimaDocData);
+    if(backupImportacao) localStorage.setItem(CHAVE+"Backup", JSON.stringify(backupImportacao));
+    else localStorage.removeItem(CHAVE+"Backup"); }catch(e){}
+  if(window._docFrota) window._docFrota.set({veiculos:frota, ultimaImportacao:ultimaDocData||null,
+    backupImportacao:backupImportacao||null, atualizado:new Date().toISOString()}).catch(()=>{});
+  const bd=document.getElementById("btnDesfazer");
+  if(bd) bd.style.display=backupImportacao?"block":"none";
+}
+/* Copia de seguranca ANTES de qualquer importacao que mexa na lista.
+   Fica no aparelho e na conta; o botao "Desfazer ultima importacao"
+   no menu Mais restaura exatamente como estava. */
+function guardarBackup(motivo){
+  if(!frota.length) return;
+  backupImportacao={quando:new Date().toISOString(), motivo:motivo||"importação",
+    ultimaImportacao:ultimaDocData||null,
+    veiculos:JSON.parse(JSON.stringify(frota))};
 }
 function fmt(n){ return n==null ? "—" : n.toLocaleString("pt-BR"); }
 function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
@@ -231,6 +248,7 @@ function corrigirBase(){
   if(mudou) salvar();
 }
 let filtroEtiqueta="Todas";
+let nuvemCarregada=false;
 function precisaAtencao(v){
   const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
   return a.classe==="bad"||b.classe==="bad"||a.classe==="warn"||b.classe==="warn"||a.classe==="warn2"||b.classe==="warn2"
@@ -247,7 +265,7 @@ function textoAtencao(v){
 }
 function desenhar(){
   corrigirBase();
-  const cb=document.getElementById("caixaBase"); if(cb) cb.style.display=frota.length?"none":"block";
+  const cb=document.getElementById("caixaBase"); if(cb) cb.style.display=(!frota.length&&nuvemCarregada)?"block":"none";
   const busca = (document.getElementById("busca").value||"").toUpperCase();
   let trocar=0, atencao=0, falta=0, conferir=0, atualizados=0;
   for(const v of frota){
@@ -316,17 +334,20 @@ function desenhar(){
     (!visiveis.length && total?'<p class="aviso">Nenhum veículo neste filtro/busca.</p>':"");
 }
 function num(id){ const x=document.getElementById(id).value.trim(); return x===""?null:parseInt(x,10); }
-function salvarEdicao(prefixo){
+function salvarEdicao(prefixo,pre){
+  pre=pre||"";
   const v=frota.find(x=>x.prefixo===prefixo);
-  const novoKm=num("km-"+prefixo);
+  const novoKm=num(pre+"km-"+prefixo);
   if(v.km_atual!=null && novoKm!=null && novoKm<v.km_atual){
     if(!confirm("ERRO: o KM novo ("+fmt(novoKm)+") é menor que o anterior ("+fmt(v.km_atual)+"). Isso costuma ser erro de digitação. Gravar mesmo assim?")) return;
   }
-  v.tipo=document.getElementById("tipo-"+prefixo).value;
-  v.etiqueta=document.getElementById("etq-"+prefixo).value;
-  v.cautelado_nome=document.getElementById("nome-"+prefixo).value.trim();
+  v.tipo=document.getElementById(pre+"tipo-"+prefixo).value;
+  v.etiqueta=document.getElementById(pre+"etq-"+prefixo).value;
+  v.cautelado_nome=document.getElementById(pre+"nome-"+prefixo).value.trim();
   v.etiqueta_manual=true;
-  v.km_atual=novoKm; v.ultimo_oleo_km=num("oleo-"+prefixo); v.ultimo_filtro_km=num("filtro-"+prefixo);
+  // Campo em branco na edicao nao apaga KM ja conhecido sem ele confirmar.
+  if(novoKm==null && v.km_atual!=null && !confirm("Você deixou o KM atual em branco. Apagar o KM conhecido ("+fmt(v.km_atual)+") desta unidade?")) return;
+  v.km_atual=novoKm; v.ultimo_oleo_km=num(pre+"oleo-"+prefixo); v.ultimo_filtro_km=num(pre+"filtro-"+prefixo);
   if(v.km_atual!=null && v.status_dia==="Falta atualizar") v.status_dia="Atualizado manual";
   salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
 }
@@ -381,17 +402,17 @@ function desenharFicha(){
       <button class="sec" onclick="troquei('${esc(v.prefixo)}','ultimo_filtro_km')">Troquei filtro hoje</button>
     </div>
     <details style="margin-top:14px"><summary>Editar veículo / registrar troca</summary>
-      <label>Tipo</label><select id="tipo-${esc(v.prefixo)}">
+      <label>Tipo</label><select id="ficha-tipo-${esc(v.prefixo)}">
         ${["XT660","Africa Twin","Falcon","VTR"].map(t=>`<option ${v.tipo===t?"selected":""}>${t}</option>`).join("")}
       </select>
-      <label>Etiqueta</label><select id="etq-${esc(v.prefixo)}">
+      <label>Etiqueta</label><select id="ficha-etq-${esc(v.prefixo)}">
         ${["Operacional","ADM","Cautelada","Cautelada/ADM"].map(e=>`<option ${v.etiqueta===e?"selected":""}>${e}</option>`).join("")}
       </select>
-      <label>Nome curto de quem está com ela (se cautelada)</label><input type="text" id="nome-${esc(v.prefixo)}" value="${esc(v.cautelado_nome||"")}" placeholder="Nome curto">
-      <label>KM atual</label><input type="number" id="km-${esc(v.prefixo)}" value="${v.km_atual??""}">
-      <label>KM da última troca de óleo</label><input type="number" id="oleo-${esc(v.prefixo)}" value="${v.ultimo_oleo_km??""}">
-      <label>KM da última troca de filtro</label><input type="number" id="filtro-${esc(v.prefixo)}" value="${v.ultimo_filtro_km??""}">
-      <button onclick="salvarEdicao('${esc(v.prefixo)}')">Salvar</button>
+      <label>Nome curto de quem está com ela (se cautelada)</label><input type="text" id="ficha-nome-${esc(v.prefixo)}" value="${esc(v.cautelado_nome||"")}" placeholder="Nome curto">
+      <label>KM atual</label><input type="number" id="ficha-km-${esc(v.prefixo)}" value="${v.km_atual??""}">
+      <label>KM da última troca de óleo</label><input type="number" id="ficha-oleo-${esc(v.prefixo)}" value="${v.ultimo_oleo_km??""}">
+      <label>KM da última troca de filtro</label><input type="number" id="ficha-filtro-${esc(v.prefixo)}" value="${v.ultimo_filtro_km??""}">
+      <button onclick="salvarEdicao('${esc(v.prefixo)}','ficha-')">Salvar</button>
       <button class="perigo" onclick="excluirVeiculo('${esc(v.prefixo)}')">Excluir este veículo</button>
     </details>
     <h2 style="font-size:17px;margin:18px 0 4px">Cartão de abastecimento</h2>
@@ -492,7 +513,9 @@ function lerRegistros(texto){
   const registros={}; let turno=null; let naTabela=false;
   const temTitulo=/RELA[ÇC][ÃA]O\s+DE\s+MR/i.test(texto);
   let naSecao=!temTitulo;
-  for(const linha of texto.split(/\r?\n/)){
+  const linhasTexto=texto.split(/\r?\n/);
+  for(let li=0;li<linhasTexto.length;li++){
+    const linha=linhasTexto[li];
     if(/RELA[ÇC][ÃA]O\s+DE\s+MR/i.test(linha)){ naSecao=true; continue; }
     if(naSecao && temTitulo && /\bIII\s+PARTE\b/i.test(linha)) break;
     if(!naSecao) continue;
@@ -504,10 +527,17 @@ function lerRegistros(texto){
       else continue;
     }
     if(!linha.trim()){ naTabela=false; turno=null; continue; }
-    const mp=linha.match(/^\s*(VTRA|MR)\s*(\d{3,4})\b/i);
+    const mp=linha.match(/^\s*(VTRA|VTR|MR)\s*-?\s*(\d{3,4})\b/i);
     if(!mp) continue;
-    const prefixo=mp[1].toUpperCase()+" "+mp[2];
-    const resto=linha.slice(mp.index+mp[0].length);
+    const prefixo=(mp[1].toUpperCase()==="MR"?"MR":"VTRA")+" "+mp[2];
+    let resto=linha.slice(mp.index+mp[0].length);
+    // Se os numeros vieram na linha de baixo (quebra do PDF), junta.
+    if((resto.match(/\d+/g)||[]).length<3){
+      const prox=(linhasTexto[li+1]||"").trim();
+      if(prox && !/^\s*(VTRA|VTR|MR)\s*-?\s*\d{3,4}\b/i.test(prox) && (prox.match(/\d+/g)||[]).length>=3) resto+=" "+prox;
+    }
+    // Placa escrita na mesma linha nao pode virar numero de KM.
+    resto=resto.replace(/\b[A-Z]{3}[\s-]?\d[A-Z0-9]\d{2}\b/gi," ").replace(/\b[A-Z]{3}\s+\d{4}\b/g," ");
     const valores={};
     const re=/KM\s*(INICIAL|RODADO|ROD\.?|FINAL)\D{0,12}?(\d{1,3}(?:[.\s]\d{3})+|\d+)/gi;
     let m; while((m=re.exec(resto))!==null){
@@ -555,7 +585,7 @@ function lerCauteladas(texto){
 function aplicarCauteladas(base, cauteladas){
   if(!Object.keys(cauteladas).length) return base;
   return base.map(v=>{
-    const item=Object.assign({},v);
+    const item=JSON.parse(JSON.stringify(v));
     if(Object.prototype.hasOwnProperty.call(cauteladas,item.prefixo)){
       if(item.etiqueta==="ADM"||item.etiqueta==="Cautelada/ADM") item.etiqueta="Cautelada/ADM";
       else if(!item.etiqueta_manual) item.etiqueta="Cautelada";
@@ -572,7 +602,7 @@ function aplicarCauteladas(base, cauteladas){
 }
 function aplicar(base, registros, dataDoc){
   return base.map(v=>{
-    const item=Object.assign({},v);
+    const item=JSON.parse(JSON.stringify(v));
     const turnos=registros[v.prefixo]||{};
     const escolhido=turnos.B?"B":(turnos.A?"A":null);
     if(!escolhido){ item.status_dia="Falta atualizar"; return item; }
@@ -745,7 +775,8 @@ function confirmarCriacao(){
   if(previaCriacaoData){ ultimaDocData=previaCriacaoData;
     previaCriacao.forEach(v=>{ if(v.km_atual!=null) v.doc_data=previaCriacaoData; }); }
   previaCriacaoData=null;
-  frota=previaCriacao; previaCriacao=null;
+  guardarBackup("antes de criar a lista pelo PDF");
+  frota=mesclarImportacao(frota, previaCriacao); previaCriacao=null;
   document.getElementById("previaCriacao").style.display="none";
   salvar(); desenhar();
   alert("Lista criada com "+frota.length+" veículo(s).");
@@ -786,27 +817,64 @@ function excluirVeiculo(prefixo){
 
 function importarBase(input){
   const f=input.files[0]; if(!f) return;
+  if(frota.length && !confirm("Você já tem uma lista com "+frota.length+" veículo(s). Importar esse arquivo troca a lista, mas mantém KM, trocas, cartão e serviços que você já tinha nos veículos de mesmo prefixo. Continuar?")){ input.value=""; return; }
   f.text().then(t=>{
-    const d=JSON.parse(t); frota=d.veiculos||d; salvar(); desenhar();
+    const d=JSON.parse(t); guardarBackup("antes de importar o arquivo da lista");
+    frota=mesclarImportacao(frota, d.veiculos||d); salvar(); desenhar();
     alert('Base importada: '+frota.length+' unidades.');
   }).catch(()=>alert('Nao consegui importar esse arquivo.'));
 }
-let previaAntes=null, previaExemplo=false, previaDataDoc=null;
+/* Trava final antes de gravar: compara com a frota ATUAL (nao com a foto
+   da previa). KM conhecido nunca vira branco, e campo manual (ultima
+   troca, cartao, historico, etiqueta/nome manuais) nunca e apagado
+   pela importacao. */
+function mesclarImportacao(atual, nova){
+  const porPrefixo={}; atual.forEach(v=>porPrefixo[v.prefixo]=v);
+  return nova.map(nv=>{
+    const item=JSON.parse(JSON.stringify(nv));
+    const antes=porPrefixo[item.prefixo];
+    if(!antes) return item;
+    if(item.km_atual==null && antes.km_atual!=null) item.km_atual=antes.km_atual;
+    if(item.ultimo_oleo_km==null && antes.ultimo_oleo_km!=null) item.ultimo_oleo_km=antes.ultimo_oleo_km;
+    if(item.ultimo_filtro_km==null && antes.ultimo_filtro_km!=null) item.ultimo_filtro_km=antes.ultimo_filtro_km;
+    if(!item.cartao_abastecimento && antes.cartao_abastecimento) item.cartao_abastecimento=antes.cartao_abastecimento;
+    if((!item.historico||!item.historico.length) && antes.historico && antes.historico.length) item.historico=JSON.parse(JSON.stringify(antes.historico));
+    if(!item.placa && antes.placa) item.placa=antes.placa;
+    if(antes.etiqueta_manual){
+      item.etiqueta=antes.etiqueta; item.cautelado_nome=antes.cautelado_nome||"";
+      item.etiqueta_manual=true; item.tipo=antes.tipo||item.tipo;
+    }
+    if(!item.doc_data && antes.doc_data) item.doc_data=antes.doc_data;
+    return item;
+  });
+}
+let previaAntes=null, previaExemplo=false, previaDataDoc=null, previaAchados=0;
 function mostrarPrevia(nova,antes,dataDoc){ previaAntes=antes||frota; previaDataDoc=dataDoc||null;
   previa=nova;
   const erros=nova.filter(v=>v.status_dia==="Conferir").length;
+  const atualizados=nova.filter(v=>String(v.status_dia||"").indexOf("Atualizado")===0).length;
+  const faltam=nova.filter(v=>v.status_dia==="Falta atualizar").length;
+  previaAchados=atualizados;
+  const resumo=`<p style="font-weight:700;font-size:16px">Achei o KM de ${atualizados} de ${nova.length} veículo(s). ${faltam} não apareceram no PDF e mantêm o KM que já tinham.</p>`+
+    (atualizados===0?`<p style="color:#F97066;font-weight:700">⛔ Não achei nenhum KM neste PDF. Nada será gravado, para não apagar o que você já tem. Confira se é o relatório certo; se for, manda esse PDF na conversa que eu ajusto a leitura.</p>`
+     :atualizados<=2?`<p style="color:#FDB022;font-weight:700">⚠️ Achei bem poucos KM (${atualizados}). Se o relatório do dia tinha mais veículos rodando, cancele e confira o arquivo antes de gravar.</p>`:"");
   const linhas=nova.map((v,i)=>{
     const antes=(previaAntes&&previaAntes[i])?previaAntes[i].km_atual:null;
     const cor=v.status_dia==="Conferir"?' style="color:#ff9a9a;font-weight:700"':"";
-    return `<tr${cor}><td>${v.prefixo}</td><td>${fmt(antes)} → <b>${fmt(v.km_atual)}</b></td><td>${v.status_dia}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")?"<br><small>"+v.etiqueta+(v.cautelado_nome?" · "+v.cautelado_nome:"")+"</small>":""}${v.motivo?"<br><small>"+v.motivo+"</small>":""}</td></tr>`;
+    const mudouKm=antes!==v.km_atual;
+    return `<tr${cor}><td>${v.prefixo}</td><td>${mudouKm?fmt(antes)+" → <b>"+fmt(v.km_atual)+"</b>":"mantém <b>"+fmt(v.km_atual)+"</b>"}</td><td>${v.status_dia}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")?"<br><small>"+v.etiqueta+(v.cautelado_nome?" · "+v.cautelado_nome:"")+"</small>":""}${v.motivo?"<br><small>"+v.motivo+"</small>":""}</td></tr>`;
   }).join("");
   const avisoData = previaDataDoc
     ? `<p style="font-weight:700">📄 Documento de ${fmtData(previaDataDoc)}</p>`+
       (ultimaDocData && previaDataDoc<ultimaDocData
         ? `<p style="color:#FDB022;font-weight:700">⚠️ Este documento é mais antigo que o último já registrado (${fmtData(ultimaDocData)}). Confira se é esse mesmo antes de gravar.</p>`:"")
     : `<p style="color:#FDB022;font-weight:700">⚠️ Data do documento não encontrada no PDF. Confira se é o relatório certo antes de gravar.</p>`;
-  previaCorpo.innerHTML=avisoData+(erros?`<p style="color:#F97066;font-weight:700">⚠️ ${erros} erro(s) para conferir. Essas unidades não serão atualizadas.</p>`:"")+"<table>"+linhas+"</table>";
+  previaCorpo.innerHTML=resumo+avisoData+(erros?`<p style="color:#F97066;font-weight:700">⚠️ ${erros} erro(s) para conferir. Essas unidades não serão atualizadas.</p>`:"")+"<table>"+linhas+"</table>";
   document.getElementById("previa").style.display="block";
+  const bc=document.getElementById("btnConfirmar");
+  bc.disabled=atualizados===0;
+  bc.style.opacity=atualizados===0?"0.45":"1";
+  bc.textContent=atualizados===0?"Nada para gravar":"Confirmar e gravar";
   document.getElementById("previa").scrollIntoView({behavior:"smooth"});
 }
 
@@ -865,7 +933,7 @@ if(typeof document!=="undefined"){
     }
     e.target.value="";
   });
-  document.getElementById("btnCarregarKm").onclick=()=>{ if(!frota.length){ alert("Primeiro crie a lista das suas unidades, logo abaixo: pelo PDF ou pelo arquivo da lista."); return; } document.getElementById("arquivo").click(); };
+  document.getElementById("btnCarregarKm").onclick=()=>{ if(!nuvemCarregada){ alert("Espera um instante: ainda estou carregando sua frota da conta."); return; } if(!frota.length){ alert("Primeiro crie a lista das suas unidades, logo abaixo: pelo PDF ou pelo arquivo da lista."); return; } document.getElementById("arquivo").click(); };
   document.getElementById("btnCriarPdf").onclick=()=>document.getElementById("arquivoCriar").click();
   document.getElementById("arquivoCriar").addEventListener("change",async e=>{
     const f=e.target.files[0];
@@ -898,7 +966,7 @@ if(typeof document!=="undefined"){
     if(!confirm("Sair da conta neste aparelho? Seus dados ficam guardados na conta e a tela de login volta a aparecer.")) return;
     try{ await firebase.auth().signOut(); }catch(e){}
     // Apaga a copia local para outra conta neste aparelho nao ver esta frota.
-    try{ localStorage.removeItem(CHAVE); localStorage.removeItem(CHAVE+"DocData"); }catch(e){}
+    try{ localStorage.removeItem(CHAVE); localStorage.removeItem(CHAVE+"DocData"); localStorage.removeItem(CHAVE+"Backup"); }catch(e){}
     location.reload();
   };
   document.getElementById("btnAdicionarTopo").onclick=()=>document.getElementById("btnAdicionar").click();
@@ -912,14 +980,27 @@ if(typeof document!=="undefined"){
   document.getElementById("btnConfirmar").onclick=()=>{
     if(!previa) return;
     if(previaExemplo){ alert("Isso e so um exemplo, nada foi gravado."); previa=null; previaExemplo=false; document.getElementById("previa").style.display="none"; return; }
-    frota=previa; previa=null;
+    if(!previaAchados){ alert("Não achei nenhum KM neste PDF. Nada foi gravado e seus dados continuam como estavam."); return; }
+    if(previaAchados<=2 && !confirm("Achei só "+previaAchados+" KM neste PDF. Os outros veículos mantêm o KM que já tinham. Gravar mesmo assim?")) return;
+    guardarBackup("antes de carregar os KM do PDF");
+    frota=mesclarImportacao(frota, previa); previa=null;
     if(previaDataDoc) ultimaDocData=previaDataDoc;
     previaDataDoc=null;
     document.getElementById("previa").style.display="none";
-    salvar(); desenhar(); alert("Gravado.");
+    salvar(); desenhar(); alert("Gravado. Se algo ficar errado, menu Mais > Desfazer última importação volta como estava.");
   };
   document.getElementById("btnCancelar").onclick=()=>{
     previa=null; document.getElementById("previa").style.display="none";
+  };
+  document.getElementById("btnDesfazer").onclick=()=>{
+    if(!backupImportacao || !backupImportacao.veiculos){ alert("Não há cópia de segurança guardada ainda."); return; }
+    const quando=backupImportacao.quando?new Date(backupImportacao.quando).toLocaleString("pt-BR"):"";
+    if(!confirm("Voltar a frota para como estava "+(quando?"em "+quando+" ":"")+"("+ (backupImportacao.motivo||"antes da última importação") +")? O que foi gravado depois disso sai.")) return;
+    frota=JSON.parse(JSON.stringify(backupImportacao.veiculos));
+    ultimaDocData=backupImportacao.ultimaImportacao||null;
+    backupImportacao=null;
+    salvar(); desenhar();
+    alert("Pronto, voltei como estava antes da importação.");
   };
   document.getElementById("btnExportar").onclick=()=>{
     const cab="prefixo;placa;tipo;km_atual;status;ultimo_oleo_km;ultimo_filtro_km;cartao_abastecimento\n";
@@ -987,12 +1068,16 @@ if(typeof document!=="undefined"){
     try{
       const snap=await window._docFrota.get();
       if(snap.exists && snap.data().ultimaImportacao) ultimaDocData=snap.data().ultimaImportacao;
+      if(snap.exists && snap.data().backupImportacao) backupImportacao=snap.data().backupImportacao;
       if(snap.exists && snap.data().veiculos && snap.data().veiculos.length){
         frota=snap.data().veiculos;
-        try{ localStorage.setItem(CHAVE, JSON.stringify(frota)); }catch(e){}
-        desenhar();
+        try{ localStorage.setItem(CHAVE, JSON.stringify(frota));
+          if(backupImportacao) localStorage.setItem(CHAVE+"Backup", JSON.stringify(backupImportacao)); }catch(e){}
       }else if(frota.length){ salvar(); }
     }catch(e){}
+    nuvemCarregada=true; desenhar();
+    const bd=document.getElementById("btnDesfazer");
+    if(bd) bd.style.display=backupImportacao?"block":"none";
   });
 })();
 
