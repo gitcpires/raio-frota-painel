@@ -499,6 +499,13 @@ function extrairDataDocumento(texto){
   }
   let m=topo.match(/\b(\d{1,2})\s+de\s+(janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+(\d{4})\b/i);
   if(m) return valida(parseInt(m[1],10), meses[m[2].toLowerCase()], parseInt(m[3],10));
+  // Relatorio justificado pode espacar letra por letra no PDF:
+  // "2 0 d e d e z e m b r o d e 2026". Procura o mes espacado.
+  for(const nomeMes of Object.keys(meses)){
+    const espacado=nomeMes.split("").join("\\s*");
+    m=topo.match(new RegExp("\\b(\\d)\\s*(\\d)?\\s*d\\s*e\\s+"+espacado+"\\s+d\\s*e\\s+(\\d{4})\\b","i"));
+    if(m) return valida(parseInt(m[1]+(m[2]||""),10), meses[nomeMes], parseInt(m[3],10));
+  }
   m=topo.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
   if(m) return valida(parseInt(m[1],10), parseInt(m[2],10), parseInt(m[3],10));
   m=topo.match(/\b(\d{1,2})-(\d{1,2})-(\d{4})\b/);
@@ -539,13 +546,13 @@ function lerRegistros(texto){
     // Placa escrita na mesma linha nao pode virar numero de KM.
     resto=resto.replace(/\b[A-Z]{3}[\s-]?\d[A-Z0-9]\d{2}\b/gi," ").replace(/\b[A-Z]{3}\s+\d{4}\b/g," ");
     const valores={};
-    const re=/KM\s*(INICIAL|RODADO|ROD\.?|FINAL)\D{0,12}?(\d{1,3}(?:[.\s]\d{3})+|\d+)/gi;
+    const re=/KM\s*(INICIAL|RODADO|ROD\.?|FINAL)\D{0,12}?(\d{1,3}(?:\.\d{3})+|\d+)/gi;
     let m; while((m=re.exec(resto))!==null){
       const chave=/^ROD/i.test(m[1])?"rodado":m[1].toLowerCase();
       valores[chave]=paraInt(m[2]);
     }
     if(Object.keys(valores).length<3){
-      const nums=(resto.match(/\d{1,3}(?:[.\s]\d{3})+|\d+/g)||[]).map(paraInt);
+      const nums=(resto.match(/\d{1,3}(?:\.\d{3})+|\d+/g)||[]).map(paraInt);
       if(nums.length>=3){ valores.inicial=nums[0]; valores.final=nums[1]; valores.rodado=nums[2]; }
     }
     if(valores.inicial!=null && valores.rodado!=null && valores.final!=null){
@@ -575,6 +582,11 @@ function lerCauteladas(texto){
     if(idxPM>=0){
       let depois=partes.slice(idxPM+1).filter(x=>!/^\d+$/.test(x));
       nome=depois.join(" ");
+    }else{
+      // Sem "PM" na linha (ex.: "DESLOCAMENTO - 2ºSGT 23936 J MATOS"):
+      // o nome curto e o que vem depois do numero de matricula.
+      const mn=resto.match(/\b\d{4,6}\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ. ]*)$/);
+      if(mn) nome=mn[1].trim();
     }
     nome=nome.replace(/[^A-Za-zÀ-ÿ. ]/g,"").trim();
     if(nome) nome=nome.toLowerCase().replace(/(^|\s)([a-zà-ÿ])/g,(m,a,b)=>a+b.toUpperCase());
@@ -835,13 +847,20 @@ function mesclarImportacao(atual, nova){
     const antes=porPrefixo[item.prefixo];
     if(!antes) return item;
     if(item.km_atual==null && antes.km_atual!=null) item.km_atual=antes.km_atual;
+    // KM menor que o conhecido nunca sobrescreve (erro de leitura/digitacao).
+    // KM IGUAL e valido: veiculo nao rodou; mantem e segue atualizado.
+    if(item.km_atual!=null && antes.km_atual!=null && item.km_atual<antes.km_atual) item.km_atual=antes.km_atual;
     if(item.ultimo_oleo_km==null && antes.ultimo_oleo_km!=null) item.ultimo_oleo_km=antes.ultimo_oleo_km;
     if(item.ultimo_filtro_km==null && antes.ultimo_filtro_km!=null) item.ultimo_filtro_km=antes.ultimo_filtro_km;
     if(!item.cartao_abastecimento && antes.cartao_abastecimento) item.cartao_abastecimento=antes.cartao_abastecimento;
     if((!item.historico||!item.historico.length) && antes.historico && antes.historico.length) item.historico=JSON.parse(JSON.stringify(antes.historico));
     if(!item.placa && antes.placa) item.placa=antes.placa;
     if(antes.etiqueta_manual){
-      item.etiqueta=antes.etiqueta; item.cautelado_nome=antes.cautelado_nome||"";
+      // Excecao: ADM manual que aparece nas cauteladas do PDF vira
+      // Cautelada/ADM; a protecao manual nao pode desfazer essa juncao.
+      if(!(antes.etiqueta==="ADM" && item.etiqueta==="Cautelada/ADM")){
+        item.etiqueta=antes.etiqueta; item.cautelado_nome=antes.cautelado_nome||"";
+      }
       item.etiqueta_manual=true; item.tipo=antes.tipo||item.tipo;
     }
     if(!item.doc_data && antes.doc_data) item.doc_data=antes.doc_data;
@@ -887,13 +906,31 @@ async function textoDoPdf(arquivo){
   for(let p=1;p<=pdf.numPages;p++){
     const pagina=await pdf.getPage(p);
     const conteudo=await pagina.getTextContent();
-    const linhas={};
-    for(const item of conteudo.items){
-      const y=Math.round(item.transform[5]);
-      linhas[y]=linhas[y]||[]; linhas[y].push({x:item.transform[4],s:item.str});
+    // Agrupa por linha com tolerancia: celula da mesma linha pode vir
+    // 1-2pt acima/abaixo das outras (ex.: situacao da cautelada).
+    const itens=conteudo.items
+      .map(item=>({x:item.transform[4],y:item.transform[5],w:item.width||0,s:item.str}))
+      .sort((a,b)=>b.y-a.y||a.x-b.x);
+    const linhas=[];
+    for(const item of itens){
+      const linha=linhas.find(l=>Math.abs(l.y-item.y)<=3);
+      if(linha) linha.itens.push(item);
+      else linhas.push({y:item.y,itens:[item]});
     }
-    for(const y of Object.keys(linhas).sort((a,b)=>b-a)){
-      texto+=linhas[y].sort((a,b)=>a.x-b.x).map(o=>o.s).join(" ")+"\n";
+    for(const linha of linhas){
+      // Junta os pedacos SEM inventar espaco: o PDF ja traz os espacos
+      // como pedaco proprio. Juntar com " " quebrava numero partido em
+      // pedacos colados ("MR 2"+"136" virava "MR 2 136", "150"+"635"
+      // virava "150 635"). Espaco so entra se houver vao de verdade
+      // entre um pedaco e outro e nenhum dos dois ja for espaco.
+      const ordenados=linha.itens.sort((a,b)=>a.x-b.x);
+      let s="", fimAnterior=null;
+      for(const o of ordenados){
+        if(fimAnterior!==null && o.x-fimAnterior>2 && !/\s$/.test(s) && !/^\s/.test(o.s)) s+=" ";
+        s+=o.s;
+        fimAnterior=Math.max(fimAnterior===null?0:fimAnterior, o.x+o.w);
+      }
+      texto+=s+"\n";
     }
   }
   return texto;
