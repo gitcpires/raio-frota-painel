@@ -574,7 +574,18 @@ function lerCauteladas(texto){
     if(!dentro) continue;
     const m=linha.match(/\b(VTRA|MR)\s+(\d{3,4})\b(.*)$/i);
     if(!m) continue;
+    // Observacao de oficina (entre parenteses ou solta na linha): a
+    // etiqueta continua Cautelada, mas no lugar do nome do policial
+    // aparece "oficina" (pedido do Cristiano, MR 1893 em 20/12/2026).
+    // Conservador: so estas palavras trocam o nome; outra observacao
+    // (ex.: comando de valvula) mantem o nome curto como antes.
+    const semAcento=m[3].normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+    const naOficina=/\boficina\b|\bmanutencao\b|\bconserto\b|\bmecanica\b|aguardando\s+(peca|reparo)/.test(semAcento);
     let resto=m[3].replace(/\([^)]*\)/g," ").replace(/\s+/g," ").trim();
+    // Tira a observacao solta (fora de parenteses) para nao virar "nome".
+    resto=resto.replace(/\b(na|em|para a|para)?\s*(oficina|manuten[çc][ãa]o|conserto|mec[âa]nica)\b.*$/i," ")
+               .replace(/\baguardando\s+(pe[çc]a|reparo)\b.*$/i," ")
+               .replace(/\s+/g," ").trim();
     resto=resto.replace(/^[A-Z]{3}\s*\d[A-Z0-9]\d{2}\s*/i,"").replace(/^[A-Z]{3}\s+\d{4}\s*/i,"");
     const partes=resto.split(" ").filter(Boolean);
     let nome="";
@@ -590,6 +601,7 @@ function lerCauteladas(texto){
     }
     nome=nome.replace(/[^A-Za-zÀ-ÿ. ]/g,"").trim();
     if(nome) nome=nome.toLowerCase().replace(/(^|\s)([a-zà-ÿ])/g,(m,a,b)=>a+b.toUpperCase());
+    if(naOficina) nome="oficina";
     achadas[(m[1].toUpperCase()+" "+m[2])]=nome;
   }
   return achadas;
