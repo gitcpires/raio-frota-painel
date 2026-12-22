@@ -131,7 +131,7 @@
   <div class="chips">
     <span class="chip bad">Trocar agora <b id="nTrocar">0</b></span>
     <span class="chip warn">Atenção <b id="nAtencao">0</b></span>
-    <span class="chip">Sem KM/+15d <b id="nFalta">0</b></span>
+    <span class="chip">Sem KM/+30d <b id="nFalta">0</b></span>
     <span class="chip">Conferir <b id="nConferir">0</b></span>
   </div>
 
@@ -462,7 +462,7 @@ function garantirKmAtualMinimo(v,dataKm){
 }
 /* ===== Pendencia de KM no carrossel (pedido de 22/12/2026) =====
    Nao basta nao ter vindo no PDF de hoje: so entra quem esta SEM KM
-   ou ha MAIS de 15 dias sem atualizacao de KM. 15 dias exatos nao
+   ou ha MAIS de 30 dias sem atualizacao de KM. 30 dias exatos nao
    entra. Data da atualizacao: km_data (gravada na edicao manual, no
    servico/troca e no documento); sem ela, tenta a data do documento
    e a do servico com o mesmo KM. KM com nenhuma data conhecida entra
@@ -490,11 +490,11 @@ function pendenciaKm(v,hoje){
   if(!data) return {motivo:"Sem data", dias:null};
   const ref=dataValidaISO(hoje)||hojeISO();
   const dias=Math.round((Date.parse(ref+"T12:00:00")-Date.parse(data+"T12:00:00"))/86400000);
-  if(dias>15) return {motivo:dias+" dias sem atualizar", dias:dias};
+  if(dias>30) return {motivo:dias+" dias sem atualizar", dias:dias};
   return null;
 }
 /* Linha de data abaixo do KM (pedido de 22/12/2026): usa a MESMA
-   dataAtualizacaoKm da regra dos 15 dias, para nao haver duas verdades.
+   dataAtualizacaoKm da regra dos 30 dias, para nao haver duas verdades.
    Origem honesta numa linha so, sem repetir com o status. */
 function textoDataKm(v,curto){
   if(numeroKm(v.km_atual)==null) return "";
@@ -530,7 +530,7 @@ let nuvemCarregada=false;
 function precisaAtencao(v){
   const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
   // "Falta atualizar" (nao veio no PDF de hoje) sozinho NAO entra mais:
-  // pendencia de KM e so sem KM ou mais de 15 dias sem atualizar.
+  // pendencia de KM e so sem KM ou mais de 30 dias sem atualizar.
   return a.classe==="bad"||b.classe==="bad"||a.classe==="warn"||b.classe==="warn"||a.classe==="warn2"||b.classe==="warn2"
       || v.status_dia==="Conferir" || pendenciaKm(v)!=null;
 }
@@ -558,7 +558,7 @@ function desenhar(){
     const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
     if(a.classe==="bad"||b.classe==="bad") trocar++;
     else if(a.classe==="warn"||b.classe==="warn"||a.classe==="warn2"||b.classe==="warn2") atencao++;
-    // Pendencia de KM: sem KM, sem data ou mais de 15 dias sem atualizar.
+    // Pendencia de KM: sem KM, sem data ou mais de 30 dias sem atualizar.
     if(pendenciaKm(v)) falta++; else atualizados++;
     if(v.status_dia==="Conferir") conferir++;
   }
@@ -571,7 +571,7 @@ function desenhar(){
     : "Carregue o relatório no botão azul.";
   document.getElementById("heroTitulo").textContent = !total ? "Crie sua lista para começar"
     : falta===0 && conferir===0 ? "KM em dia ✓"
-    : falta>0 ? falta+" sem KM ou +15 dias"
+    : falta>0 ? falta+" sem KM ou +30 dias"
     : conferir+" para conferir";
   const visiveis = frota
     .filter(v=>filtroEtiqueta==="Todas" || (filtroEtiqueta==="Cautelada" ? (v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM") : filtroEtiqueta==="ADM" ? (v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM") : (v.etiqueta||"Operacional")===filtroEtiqueta))
