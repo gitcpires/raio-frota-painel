@@ -43,10 +43,11 @@
   div.sec{padding:16px 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
   div.sec b{font-size:16px} div.sec span{color:var(--sky);font-size:13px;font-weight:600}
   .hscroll{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 10px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
-  .hcard{flex:none;width:154px;max-width:calc(100vw - 72px);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px;cursor:pointer;scroll-snap-align:start;overflow:hidden}
-  .hic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;margin-bottom:9px;font-size:17px}
-  .hcard .pre{font-weight:700;font-size:15px;white-space:nowrap} .hcard .sub{color:var(--mut);font-size:11.5px;margin:2px 0 8px;white-space:nowrap}
-  .hcard .st{font-size:12.5px;font-weight:700;line-height:1.3;min-height:33px;overflow-wrap:break-word} .hcard .km{color:#D0D5DD;font-size:13px;margin-top:6px;white-space:nowrap;text-align:left}
+  .hcard{flex:none;width:154px;max-width:calc(100vw - 72px);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 11px;cursor:pointer;scroll-snap-align:start;overflow:hidden}
+  .htopo{display:flex;align-items:center;gap:7px;margin-bottom:4px;min-width:0}
+  .hic{width:24px;height:24px;flex:none;border-radius:8px;display:grid;place-items:center;font-size:12.5px}
+  .hcard .pre{font-weight:700;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .hcard .sub{color:var(--mut);font-size:11px;margin:0 0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hcard .st{font-size:12px;font-weight:700;line-height:1.25;overflow-wrap:break-word} .hcard .km{color:#D0D5DD;font-size:12.5px;margin-top:4px;white-space:nowrap;text-align:left}
   .card{background:var(--card2);border:1px solid #1B2740;border-radius:16px;padding:13px 14px;margin:0 0 10px;cursor:pointer}
   .topo{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
   .topo>*{min-width:0} .prefixo,.placa,.linha,.hcard .pre,.hcard .sub,.hcard .st{overflow-wrap:break-word}
@@ -54,7 +55,7 @@
   .prefixo{font-size:16px;font-weight:700} .placa{color:var(--mut);font-size:12.5px;margin-top:2px}
   .km{font-size:16px;font-weight:700;text-align:right} .status{font-size:12px;color:var(--mut);text-align:right;margin-top:2px}
   .kmdata{font-size:11.5px;color:var(--mut);text-align:right;margin-top:1px;overflow-wrap:break-word}
-  .hcard .kmdata{text-align:left;font-size:10.5px;white-space:nowrap}
+  .hcard .kmdata{text-align:left;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:0}
   .linha{font-size:13.5px;margin-top:8px;color:#D0D5DD}
   .tag{display:inline-block;max-width:100%;padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:700;vertical-align:1px;overflow-wrap:break-word}
   .tag.ok{background:#053321;color:#32D583}.tag.warn{background:#3a2c05;color:#FDB022}.tag.warn2{background:#3a2205;color:#F79009}.tag.bad{background:#3a0d0a;color:#F97066}.tag.mut{background:#1B2740;color:var(--mut)}
@@ -416,18 +417,47 @@ function aplicarTrocasDoHistorico(v){
    "Falta atualizar" se nao veio do PDF do dia), so marca a origem
    para a tela mostrar de onde o KM saiu. PDF futuro com KM maior
    atualiza normal; com KM menor cai em "Conferir" sem apagar. */
-function dataValidaISO(x){
-  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(x||""));
-  if(!m) return null;
-  const a=+m[1], mes=+m[2], d=+m[3], dt=new Date(a,mes-1,d);
-  return (dt.getFullYear()===a && dt.getMonth()===mes-1 && dt.getDate()===d) ? String(x) : null;
+/* Data guardada pode vir em formatos diferentes (campo de data,
+   importacao, registro antigo): "2026-12-10", "2026-12-10T08:00",
+   "10/12/2026", "10-12-2026". Normaliza tudo para AAAA-MM-DD antes
+   de comparar; sem isso a data existia mas o painel nao enxergava. */
+function normalizarDataISO(x){
+  const s=String(x==null?"":x).trim();
+  let m=/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/.exec(s), a, mes, d;
+  if(m){ a=+m[1]; mes=+m[2]; d=+m[3]; }
+  else{
+    m=/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(s);
+    if(!m) return null;
+    d=+m[1]; mes=+m[2]; a=+m[3];
+  }
+  const dt=new Date(a,mes-1,d);
+  if(dt.getFullYear()!==a || dt.getMonth()!==mes-1 || dt.getDate()!==d) return null;
+  return a+"-"+String(mes).padStart(2,"0")+"-"+String(d).padStart(2,"0");
 }
+function dataValidaISO(x){ return normalizarDataISO(x); }
 /* Data do servico de troca que sustenta um KM (o maior registro de troca
    com esse KM). Sem registro, devolve null: nao inventa data. */
 function dataTrocaHistorico(v,km){
   let melhor=null;
   for(const r of (v.historico||[])){
     if(numeroKm(r.km)!==km) continue;
+    const det=detectarTrocaServico(r.texto);
+    if(!(det.oleo||det.filtro||r.tipo==="oleo"||r.tipo==="filtro")) continue;
+    const d=dataValidaISO(r.data);
+    if(d && (!melhor || d>melhor)) melhor=d;
+  }
+  return melhor;
+}
+/* Data do servico de troca mais recente, qualquer que seja o KM dele.
+   Bug 22/12/2026 (MR 2129): o servico de troca de oleo estava
+   cadastrado com data e KM 159.750, igual a ultima troca, mas o KM
+   atual era 159.826 (maior) e sem data. O painel so aceitava a data
+   do servico se o KM dele fosse igual ao KM ATUAL, entao mostrava
+   "Sem data de atualizacao" com a data existindo na linha do tempo.
+   Servico de troca com data e uma atualizacao conhecida: conta. */
+function dataUltimaTrocaServico(v){
+  let melhor=null;
+  for(const r of (v.historico||[])){
     const det=detectarTrocaServico(r.texto);
     if(!(det.oleo||det.filtro||r.tipo==="oleo"||r.tipo==="filtro")) continue;
     const d=dataValidaISO(r.data);
@@ -463,25 +493,39 @@ function garantirKmAtualMinimo(v,dataKm){
 /* ===== Pendencia de KM no carrossel (pedido de 22/12/2026) =====
    Nao basta nao ter vindo no PDF de hoje: so entra quem esta SEM KM
    ou ha MAIS de 30 dias sem atualizacao de KM. 30 dias exatos nao
-   entra. Data da atualizacao: km_data (gravada na edicao manual, no
-   servico/troca e no documento); sem ela, tenta a data do documento
-   e a do servico com o mesmo KM. KM com nenhuma data conhecida entra
+   entra. Data da atualizacao: a mais recente entre documento,
+   servico/troca cadastrado e edicao manual. KM com nenhuma data
+   conhecida entra
    como "Sem data de atualizacao": nao da para provar que e recente e
    o painel nao inventa data; sai na proxima carga de PDF ou edicao. */
-function dataAtualizacaoKm(v){
+/* A data de atualizacao e a MAIS RECENTE entre as fontes conhecidas:
+   data do documento do KM, data do servico/troca mais recente e
+   edicao manual (km_data). Registro com o mesmo KM atual tambem
+   confirma a leitura naquela data. Nenhuma fonte: null, sem inventar.
+   No empate, o rotulo prefere documento, depois troca, depois manual
+   (km_data costuma ser gravada junto com uma dessas fontes). */
+function fonteDataAtualizacaoKm(v){
   const km=numeroKm(v.km_atual);
   if(km==null) return null;
-  if(v.km_atual_origem==="ultima_troca")
-    return dataTrocaHistorico(v,km)||dataValidaISO(v.km_data);
-  const direta=dataValidaISO(v.km_data)||dataValidaISO(v.doc_data);
-  if(direta) return direta;
-  let melhor=null;
+  const fontes=[];
+  const doc=dataValidaISO(v.doc_data);
+  if(doc) fontes.push({data:doc, fonte:"documento", peso:3});
+  const troca=dataUltimaTrocaServico(v);
+  if(troca) fontes.push({data:troca, fonte:"troca", peso:2});
+  const manual=dataValidaISO(v.km_data);
+  if(manual) fontes.push({data:manual, fonte:"manual", peso:1});
   for(const r of (v.historico||[])){
     if(numeroKm(r.km)!==km) continue;
     const d=dataValidaISO(r.data);
-    if(d && (!melhor || d>melhor)) melhor=d;
+    if(d) fontes.push({data:d, fonte:"troca", peso:2});
   }
-  return melhor;
+  if(!fontes.length) return null;
+  fontes.sort((a,b)=>a.data<b.data?1:a.data>b.data?-1:b.peso-a.peso);
+  return fontes[0];
+}
+function dataAtualizacaoKm(v){
+  const f=fonteDataAtualizacaoKm(v);
+  return f?f.data:null;
 }
 function pendenciaKm(v,hoje){
   const km=numeroKm(v.km_atual);
@@ -498,11 +542,11 @@ function pendenciaKm(v,hoje){
    Origem honesta numa linha so, sem repetir com o status. */
 function textoDataKm(v,curto){
   if(numeroKm(v.km_atual)==null) return "";
-  const data=dataAtualizacaoKm(v);
-  if(!data) return curto?"Sem data":"Sem data de atualização";
-  if(v.km_atual_origem==="ultima_troca") return (curto?"Troca · ":"Pela última troca · ")+fmtData(data);
-  if(dataValidaISO(v.doc_data) && data===v.doc_data) return (curto?"Doc. ":"Documento de ")+fmtData(data);
-  return (curto?"Atualizado ":"Atualizado em ")+fmtData(data);
+  const f=fonteDataAtualizacaoKm(v);
+  if(!f) return curto?"Sem data":"Sem data de atualização";
+  if(f.fonte==="documento") return (curto?"Doc. ":"Documento de ")+fmtData(f.data);
+  if(f.fonte==="troca") return (curto?"Troca · ":"Pela última troca · ")+fmtData(f.data);
+  return (curto?"Atualizado ":"Atualizado em ")+fmtData(f.data);
 }
 function linhaDataKm(v,curto){
   const t=textoDataKm(v,curto);
@@ -517,10 +561,17 @@ function corrigirBase(){
     if(v.placa==null){ v.placa=""; mudou=true; }
     if(v.cartao_abastecimento==null){ v.cartao_abastecimento=""; mudou=true; }
     if(!Array.isArray(v.historico)){ v.historico=[]; mudou=true; }
+    // Data de servico guardada em outro formato vira AAAA-MM-DD.
+    for(const r of v.historico){
+      const d=dataValidaISO(r.data);
+      if(d && r.data!==d){ r.data=d; mudou=true; }
+    }
     if(aplicarTrocasDoHistorico(v)) mudou=true;
-    if(numeroKm(v.km_atual)!=null && !dataValidaISO(v.km_data)){
+    // Adota a data mais recente conhecida (documento, servico de
+    // troca ou manual) como data do KM, gravada na conta.
+    if(numeroKm(v.km_atual)!=null){
       const d=dataAtualizacaoKm(v);
-      if(d){ v.km_data=d; mudou=true; }
+      if(d && dataValidaISO(v.km_data)!==d){ v.km_data=d; mudou=true; }
     }
   }
   if(mudou) salvar();
@@ -586,11 +637,11 @@ function desenhar(){
     const t=textoAtencao(v);
     const pend=pendenciaKm(v);
     const motivoExtra=(pend && pend.motivo!==t.texto && pend.motivo!=="Sem data")
-      ? `<div class="sub" style="margin:2px 0 0">${esc(pend.motivo)}</div>` : "";
+      ? ` <span style="color:var(--mut);font-weight:600">· ${esc(pend.motivo)}</span>` : "";
     return `<article class="hcard" onclick="abrirFicha('${esc(v.prefixo)}')" title="Toque para abrir a ficha">
-      <span class="hic" style="background:${t.fundo};color:${t.cor}">⚠️</span>
-      <div class="pre">${esc(v.prefixo)}</div><div class="sub">${esc(v.tipo)} · ${esc(v.placa)}</div>
-      <div class="st" style="color:${t.cor}">${t.texto}</div>${motivoExtra}
+      <div class="htopo"><span class="hic" style="background:${t.fundo};color:${t.cor}">⚠️</span><div class="pre">${esc(v.prefixo)}</div></div>
+      <div class="sub">${esc(v.tipo)} · ${esc(v.placa)}</div>
+      <div class="st" style="color:${t.cor}">${t.texto}${motivoExtra}</div>
       <div class="km num">${fmt(v.km_atual)} km</div>${pend&&pend.motivo==="Sem data"?"":linhaDataKm(v,true)}</article>`;
   };
   const cartaoLista=v=>{
@@ -871,9 +922,11 @@ function registrarServico(){
   // Sem KM maior cadastrado, o KM atual passa a ser o da ultima troca.
   if(garantirKmAtualMinimo(v, reg.data))
     avisos.push("KM atual atualizado para "+fmt(v.km_atual)+" km, o KM da última troca, pois não havia KM maior cadastrado.");
-  // Servico de troca com o mesmo KM atual confirma a leitura naquela data.
-  if((det.oleo||det.filtro) && km!=null && numeroKm(v.km_atual)===km && dataValidaISO(reg.data) &&
-     (!dataValidaISO(v.km_data) || reg.data>v.km_data)) v.km_data=reg.data;
+  // Servico de troca com data e atualizacao conhecida, mesmo com KM
+  // menor que o KM atual (caso MR 2129): a data dele conta.
+  if((det.oleo||det.filtro) && dataValidaISO(reg.data) &&
+     (!dataValidaISO(v.km_data) || dataValidaISO(reg.data)>dataValidaISO(v.km_data)))
+    v.km_data=dataValidaISO(reg.data);
   if(det.oleo||det.filtro) avisos.push(proximaTroca(v).texto+".");
   salvar(); desenhar(); desenharFicha();
   alert("Serviço registrado na linha do tempo."+(avisos.length?"\n"+avisos.join("\n"):""));
@@ -903,7 +956,13 @@ function excluirRegistro(id){
       avisos.push("Mantive a última troca de "+nome+" em "+fmt(v[ultimo])+" km, pois não restou outro serviço de troca. Se estiver errado, corrija em Editar veículo.");
     }
   }
-  if(v.km_atual_origem==="ultima_troca" && v.km_data && v.km_data===r.data) delete v.km_data;
+  // Se a data do KM veio deste registro, recalcula pelas fontes que
+  // restaram (documento, outro servico, manual). Sem fonte, sem data.
+  if(dataValidaISO(v.km_data) && dataValidaISO(v.km_data)===dataValidaISO(r.data)){
+    delete v.km_data;
+    const d=dataAtualizacaoKm(v);
+    if(d) v.km_data=d;
+  }
   garantirKmAtualMinimo(v); // nunca volta o KM atual atras; data recalculada pelos restantes
   salvar(); desenhar(); desenharFicha();
   if(avisos.length) alert("Registro apagado.\n"+avisos.join("\n"));
