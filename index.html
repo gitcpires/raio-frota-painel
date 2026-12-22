@@ -39,6 +39,9 @@
   .modalCaixa h2{font-size:18px;margin:0 0 4px}
   .checkLinha{display:flex;gap:10px;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0;font-size:14.5px;color:var(--txt);cursor:pointer}
   .checkLinha input{width:20px;height:20px;flex:none}
+  .caixasTroca{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 2px}
+  .caixasTroca .checkLinha{margin:0;padding:13px 12px;font-weight:700}
+  .caixasTroca input{width:22px;height:22px;accent-color:var(--info)}
   input[type=search],input[type=number],input[type=text],input[type=email],input[type=password],input[type=date],select,textarea{width:100%;max-width:100%;min-width:0;padding:13px;border-radius:14px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:16px;font-family:inherit}
   div.sec{padding:16px 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
   div.sec b{font-size:16px} div.sec span{color:var(--sky);font-size:13px;font-weight:600}
@@ -367,6 +370,24 @@ function detectarTrocaServico(texto){
   }
   return {oleo:oleo, filtro:filtro};
 }
+/* Marcacao de troca de um registro (pedido de 22/12/2026): quem manda
+   e a caixa marcada no formulario (troca_oleo/troca_filtro gravados).
+   Registro antigo, de antes das caixas, nao tem esses campos: vale o
+   texto (ou o tipo oleo/filtro dos botoes). Servico novo sem nenhuma
+   caixa marcada e servico comum, mesmo se o texto falar em oleo:
+   nao muda ultima troca, data da troca, data de atualizacao nem KM. */
+function marcacaoTrocaRegistro(r){
+  if(!r) return {oleo:false, filtro:false};
+  if(typeof r.troca_oleo==="boolean" || typeof r.troca_filtro==="boolean")
+    return {oleo:!!r.troca_oleo, filtro:!!r.troca_filtro};
+  if(r.tipo==="oleo") return {oleo:true, filtro:false};
+  if(r.tipo==="filtro") return {oleo:false, filtro:true};
+  return detectarTrocaServico(r.texto);
+}
+function rotuloTrocaRegistro(r){
+  const m=marcacaoTrocaRegistro(r);
+  return m.oleo&&m.filtro?"Óleo e filtro":m.oleo?"Óleo":m.filtro?"Filtro":"";
+}
 /* KM pode ter vindo guardado como texto ("196.495" ou "196495"):
    normaliza para numero antes de comparar, senao a varredura falha. */
 function numeroKm(x){
@@ -381,7 +402,7 @@ function candidatoTrocaHistorico(v,campo){
   const regs=(v.historico||[])
     .map(r=>({reg:r, km:numeroKm(r.km)}))
     .filter(x=>x.km!=null &&
-      (detectarTrocaServico(x.reg.texto)[campo] || x.reg.tipo===campo));
+      marcacaoTrocaRegistro(x.reg)[campo]);
   regs.sort((a,b)=>String(b.reg.data||"").localeCompare(String(a.reg.data||"")) ||
     String(b.reg.criado||"").localeCompare(String(a.reg.criado||"")) || (b.km-a.km));
   return regs.length?{id:regs[0].reg.id||null, km:regs[0].km, data:regs[0].reg.data||""}:null;
@@ -441,8 +462,8 @@ function dataTrocaHistorico(v,km){
   let melhor=null;
   for(const r of (v.historico||[])){
     if(numeroKm(r.km)!==km) continue;
-    const det=detectarTrocaServico(r.texto);
-    if(!(det.oleo||det.filtro||r.tipo==="oleo"||r.tipo==="filtro")) continue;
+    const det=marcacaoTrocaRegistro(r);
+    if(!(det.oleo||det.filtro)) continue;
     const d=dataValidaISO(r.data);
     if(d && (!melhor || d>melhor)) melhor=d;
   }
@@ -458,8 +479,8 @@ function dataTrocaHistorico(v,km){
 function dataUltimaTrocaServico(v){
   let melhor=null;
   for(const r of (v.historico||[])){
-    const det=detectarTrocaServico(r.texto);
-    if(!(det.oleo||det.filtro||r.tipo==="oleo"||r.tipo==="filtro")) continue;
+    const det=marcacaoTrocaRegistro(r);
+    if(!(det.oleo||det.filtro)) continue;
     const d=dataValidaISO(r.data);
     if(d && (!melhor || d>melhor)) melhor=d;
   }
@@ -499,11 +520,12 @@ function garantirKmAtualMinimo(v,dataKm){
    como "Sem data de atualizacao": nao da para provar que e recente e
    o painel nao inventa data; sai na proxima carga de PDF ou edicao. */
 /* A data de atualizacao e a MAIS RECENTE entre as fontes conhecidas:
-   data do documento do KM, data do servico/troca mais recente e
-   edicao manual (km_data). Registro com o mesmo KM atual tambem
-   confirma a leitura naquela data. Nenhuma fonte: null, sem inventar.
-   No empate, o rotulo prefere documento, depois troca, depois manual
-   (km_data costuma ser gravada junto com uma dessas fontes). */
+   data do documento do KM, data do servico de TROCA de oleo/filtro
+   mais recente e edicao manual de KM (km_data). Servico comum
+   (pastilha de freio etc.) NAO conta, mesmo com data e KM iguais ao
+   atual: correcao pedida em 22/12/2026. Nenhuma fonte: null, sem
+   inventar. No empate, o rotulo prefere documento, depois troca,
+   depois manual (km_data costuma ser gravada junto com uma fonte). */
 function fonteDataAtualizacaoKm(v){
   const km=numeroKm(v.km_atual);
   if(km==null) return null;
@@ -514,11 +536,6 @@ function fonteDataAtualizacaoKm(v){
   if(troca) fontes.push({data:troca, fonte:"troca", peso:2});
   const manual=dataValidaISO(v.km_data);
   if(manual) fontes.push({data:manual, fonte:"manual", peso:1});
-  for(const r of (v.historico||[])){
-    if(numeroKm(r.km)!==km) continue;
-    const d=dataValidaISO(r.data);
-    if(d) fontes.push({data:d, fonte:"troca", peso:2});
-  }
   if(!fontes.length) return null;
   fontes.sort((a,b)=>a.data<b.data?1:a.data>b.data?-1:b.peso-a.peso);
   return fontes[0];
@@ -567,6 +584,17 @@ function corrigirBase(){
       if(d && r.data!==d){ r.data=d; mudou=true; }
     }
     if(aplicarTrocasDoHistorico(v)) mudou=true;
+    // Limpeza: versao anterior podia gravar a data de um servico comum
+    // como data do KM. Se km_data e exatamente a data de um servico
+    // comum e nao e data de documento nem de troca, ela nao vale:
+    // recalcula pelas fontes certas (sem fonte, fica sem data).
+    const kmDataAtual=dataValidaISO(v.km_data);
+    if(kmDataAtual && kmDataAtual!==dataValidaISO(v.doc_data) &&
+       kmDataAtual!==dataUltimaTrocaServico(v) &&
+       (v.historico||[]).some(r=>{ const m=marcacaoTrocaRegistro(r);
+         return !m.oleo && !m.filtro && dataValidaISO(r.data)===kmDataAtual; })){
+      delete v.km_data; mudou=true;
+    }
     // Adota a data mais recente conhecida (documento, servico de
     // troca ou manual) como data do KM, gravada na conta.
     if(numeroKm(v.km_atual)!=null){
@@ -785,6 +813,7 @@ function gravarTroca(){
   const oficina=document.getElementById("trocaOficina").value.trim();
   const texto=fazOleo&&fazFiltro?"Troca de óleo e filtro":fazOleo?"Troca de óleo":"Troca de filtro";
   const reg=adicionarRegistro(v,{tipo:fazOleo&&fazFiltro?"servico":fazOleo?"oleo":"filtro",
+    troca_oleo:!!fazOleo, troca_filtro:!!fazFiltro,
     texto:texto, km:km, data:data, oficina:oficina});
   if(fazOleo){ v.ultimo_oleo_km=km; v.ultimo_oleo_origem=reg.id; }
   if(fazFiltro){ v.ultimo_filtro_km=km; v.ultimo_filtro_origem=reg.id; }
@@ -847,20 +876,24 @@ function desenharFicha(){
     <button onclick="salvarCartao()">Salvar cartão</button>
     <h2 style="font-size:17px;margin:18px 0 4px">Registrar serviço</h2>
     <label>Serviço realizado (escreva por extenso)</label>
-    <textarea id="servTexto" rows="3" placeholder="Ex.: troca de óleo e filtro, pastilha de freio dianteira..."></textarea>
+    <textarea id="servTexto" rows="3" placeholder="Ex.: troca de óleo e filtro, pastilha de freio dianteira..." oninput="preMarcarTrocaServico()"></textarea>
+    <div class="caixasTroca">
+      <label class="checkLinha"><input type="checkbox" id="servTrocaOleo" onchange="this.dataset.manual='1'"><span>Óleo</span></label>
+      <label class="checkLinha"><input type="checkbox" id="servTrocaFiltro" onchange="this.dataset.manual='1'"><span>Filtro</span></label>
+    </div>
     <div class="dois">
       <div><label>KM</label><input type="number" id="servKm" value="${v.km_atual==null?"":v.km_atual}"></div>
       <div><label>Data</label><input type="date" id="servData" value="${hojeISO()}"></div>
     </div>
     <label>Nome da oficina</label><input type="text" id="servOficina" placeholder="Oficina">
-    <p class="aviso">Se o serviço for troca de óleo e/ou filtro, escreva isso no texto: o painel atualiza a última troca com o KM acima. Se não houver KM maior cadastrado, o KM atual passa a ser o KM da última troca.</p>
+    <p class="aviso">Marque Óleo e/ou Filtro se este serviço for troca: a última troca e a próxima passam a contar deste KM e desta data. Sem marcar nada, é serviço comum e não mexe na troca nem na data de atualização.</p>
     <button onclick="registrarServico()">Salvar serviço na linha do tempo</button>
     <h2 style="font-size:17px;margin:18px 0 4px">Linha do tempo</h2>
     <button class="sec" onclick="exportarVeiculo()">Exportar este veículo (CSV com serviços)</button>
     ${hist.length ? hist.map(r=>`
       <div class="registro"><div class="topo"><div class="quando">${esc(fmtData(r.data))}${r.km!=null?" · "+fmt(r.km)+" km":""}${r.oficina?" · "+esc(r.oficina):""}</div>
       <button class="lixo" title="Apagar registro" aria-label="Apagar registro" onclick="excluirRegistro('${esc(r.id||"")}')">🗑️</button></div>
-      <div class="texto">${r.tipo==="oleo"?"🛢️ ":r.tipo==="filtro"?"🔧 ":""}${esc(r.texto)}</div></div>`).join("")
+      <div class="texto">${rotuloTrocaRegistro(r)?`<span class="tag ok">${esc(rotuloTrocaRegistro(r))}</span> `:""}${esc(r.texto)}</div></div>`).join("")
       : '<p class="aviso">Nenhum serviço registrado ainda. Trocas de óleo e filtro salvas pelos botões entram aqui sozinhas.</p>'}
   `;
 }
@@ -877,8 +910,9 @@ function exportarVeiculo(){
     ["ultima_troca_oleo_km",v.ultimo_oleo_km??""],
     ["ultima_troca_filtro_km",v.ultimo_filtro_km??""],
     ["cartao_abastecimento",v.cartao_abastecimento||""],
-    [],["data","km","servico","oficina"],
-    ...hist.map(r=>[fmtData(r.data),r.km??"",r.texto||"",r.oficina||""])
+    [],["data","km","servico","troca","oficina"],
+    ...hist.map(r=>[fmtData(r.data),r.km??"",r.texto||"",
+      rotuloTrocaRegistro(r).toLowerCase().replace(/ /g,"_"),r.oficina||""])
   ];
   const csv="\ufeff"+linhas.map(l=>l.map(csvCel).join(";")).join("\r\n");
   const nome="veiculo-"+String(v.prefixo).replace(/[^A-Za-z0-9]+/g,"")+".csv";
@@ -891,18 +925,31 @@ function salvarCartao(){
   v.cartao_abastecimento=document.getElementById("fichaCartao").value.trim();
   salvar(); alert("Cartão de abastecimento salvo.");
 }
+/* Pre-marca as caixas pelo texto enquanto ele escreve. Se ele mexer
+   numa caixa na mao, aquela caixa para de seguir o texto: quem manda
+   e a caixa que ele deixar marcada ao salvar. */
+function preMarcarTrocaServico(){
+  const det=detectarTrocaServico(document.getElementById("servTexto").value);
+  const co=document.getElementById("servTrocaOleo");
+  const cf=document.getElementById("servTrocaFiltro");
+  if(co && !co.dataset.manual) co.checked=!!det.oleo;
+  if(cf && !cf.dataset.manual) cf.checked=!!det.filtro;
+}
 function registrarServico(){
   const v=frota.find(x=>x.prefixo===fichaPrefixo); if(!v) return;
   const texto=document.getElementById("servTexto").value.trim();
   if(!texto){ alert("Escreva o serviço realizado."); return; }
   const kmTxt=document.getElementById("servKm").value.trim();
   const km=kmTxt===""?null:parseInt(kmTxt,10);
+  // Quem manda e a caixa marcada, nao o texto. Sem caixa: servico comum.
+  const det={oleo:document.getElementById("servTrocaOleo").checked,
+             filtro:document.getElementById("servTrocaFiltro").checked};
   const reg=adicionarRegistro(v,{tipo:"servico", texto:texto, km:km,
+    troca_oleo:!!det.oleo, troca_filtro:!!det.filtro,
     data:document.getElementById("servData").value||"",
     oficina:document.getElementById("servOficina").value.trim()});
   // O servico manual ja e o registro: nao cria outro na linha do tempo.
-  // Se o texto indicar troca de oleo/filtro, atualiza a ultima troca.
-  const det=detectarTrocaServico(texto);
+  // So servico marcado como troca atualiza a ultima troca.
   const avisos=[];
   for(const [campo,ultimo,origem,nome] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem","óleo"],
                                            ["filtro","ultimo_filtro_km","ultimo_filtro_origem","filtro"]]){
@@ -920,7 +967,8 @@ function registrarServico(){
     }
   }
   // Sem KM maior cadastrado, o KM atual passa a ser o da ultima troca.
-  if(garantirKmAtualMinimo(v, reg.data))
+  // Servico comum nao sobe o KM atual nem vira data de atualizacao.
+  if((det.oleo||det.filtro) && garantirKmAtualMinimo(v, reg.data))
     avisos.push("KM atual atualizado para "+fmt(v.km_atual)+" km, o KM da última troca, pois não havia KM maior cadastrado.");
   // Servico de troca com data e atualizacao conhecida, mesmo com KM
   // menor que o KM atual (caso MR 2129): a data dele conta.
@@ -940,11 +988,11 @@ function excluirRegistro(id){
   // Se o registro apagado era a fonte da ultima troca, recalcula pelos
   // servicos restantes. Sem nenhum restante, mantem o valor (seguro:
   // nao apaga alerta por acidente) e avisa para conferir na mao.
-  const det=detectarTrocaServico(r.texto);
+  const det=marcacaoTrocaRegistro(r);
   const avisos=[];
   for(const [campo,ultimo,origem,nome] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem","óleo"],
                                            ["filtro","ultimo_filtro_km","ultimo_filtro_origem","filtro"]]){
-    const eraFonte=(det[campo]||r.tipo===campo) &&
+    const eraFonte=det[campo] &&
       (v[origem]===id || (!v[origem] && r.km!=null && r.km===v[ultimo]));
     if(!eraFonte) continue;
     const cand=candidatoTrocaHistorico(v,campo);
