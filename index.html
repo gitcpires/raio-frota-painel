@@ -242,14 +242,46 @@ let ultimaDocData=null;
 try{ ultimaDocData=localStorage.getItem(CHAVE+"DocData")||null; }catch(e){}
 let backupImportacao=null;
 try{ const b=localStorage.getItem(CHAVE+"Backup"); if(b) backupImportacao=JSON.parse(b); }catch(e){}
-function salvar(){ try{ localStorage.setItem(CHAVE, JSON.stringify(frota));
+/* Erro de gravacao NUNCA silencioso (bug de 22/12/2026: servico nao
+   salvava e nada avisava). salvar() devolve promessa true/false:
+   true = aparelho e nuvem gravaram; false = algo falhou e o aviso
+   aparece na tela (recado). Quem chama pode aguardar e avisar tambem. */
+let avisoNuvemMostrado=false;
+function avisarFalhaGravacao(msg){
+  const r=document.getElementById("recado");
+  if(r) r.textContent="⚠️ "+msg;
+  if(!avisoNuvemMostrado){ avisoNuvemMostrado=true; alert("⚠️ "+msg); }
+}
+function salvar(){
+  let localOk=true;
+  try{ localStorage.setItem(CHAVE, JSON.stringify(frota));
     if(ultimaDocData) localStorage.setItem(CHAVE+"DocData", ultimaDocData);
     if(backupImportacao) localStorage.setItem(CHAVE+"Backup", JSON.stringify(backupImportacao));
-    else localStorage.removeItem(CHAVE+"Backup"); }catch(e){}
-  if(window._docFrota) window._docFrota.set({veiculos:frota, ultimaImportacao:ultimaDocData||null,
-    backupImportacao:backupImportacao||null, atualizado:new Date().toISOString()}).catch(()=>{});
+    else localStorage.removeItem(CHAVE+"Backup"); }
+  catch(e){ localOk=false; }
   const bd=document.getElementById("btnDesfazer");
   if(bd) bd.style.display=backupImportacao?"block":"none";
+  if(!window._docFrota){
+    if(!localOk) avisarFalhaGravacao("Não consegui gravar neste aparelho. Não feche o painel e tente de novo.");
+    return Promise.resolve(localOk);
+  }
+  // JSON ida-e-volta tira valores undefined, que a nuvem recusa inteiros
+  // (uma recusa dessas derrubava a gravacao de tudo, em silencio).
+  const pacote=JSON.parse(JSON.stringify({veiculos:frota,
+    ultimaImportacao:ultimaDocData||null,
+    backupImportacao:backupImportacao||null,
+    atualizado:new Date().toISOString()}));
+  let promessa;
+  try{ promessa=window._docFrota.set(pacote); }
+  catch(e){ promessa=Promise.reject(e); }
+  return Promise.resolve(promessa).then(()=>{
+    avisoNuvemMostrado=false;
+    if(!localOk) avisarFalhaGravacao("Gravei na sua conta, mas não neste aparelho. Confira sua internet e tente de novo.");
+    return localOk;
+  }).catch(()=>{
+    avisarFalhaGravacao("Não consegui gravar na sua conta (nuvem). O que você salvou está neste aparelho; confira a internet e toque em salvar de novo antes de fechar o painel.");
+    return false;
+  });
 }
 /* Copia de seguranca ANTES de qualquer importacao que mexa na lista.
    Fica no aparelho e na conta; o botao "Desfazer ultima importacao"
@@ -935,8 +967,17 @@ function preMarcarTrocaServico(){
   if(co && !co.dataset.manual) co.checked=!!det.oleo;
   if(cf && !cf.dataset.manual) cf.checked=!!det.filtro;
 }
-function registrarServico(){
-  const v=frota.find(x=>x.prefixo===fichaPrefixo); if(!v) return;
+async function registrarServico(){
+  try{ await registrarServicoInterno(); }
+  catch(e){
+    // Nunca silencioso e nunca perde o digitado: sem redesenhar a ficha,
+    // o texto continua no formulario para ele tentar de novo.
+    alert("⚠️ Não consegui salvar o serviço ("+(e&&e.message?e.message:e)+"). O que você escreveu continua na tela: confira e toque em salvar de novo.");
+  }
+}
+async function registrarServicoInterno(){
+  const v=frota.find(x=>x.prefixo===fichaPrefixo);
+  if(!v){ alert("⚠️ Não achei este veículo na lista. Volte para a lista e abra a ficha de novo."); return; }
   const texto=document.getElementById("servTexto").value.trim();
   if(!texto){ alert("Escreva o serviço realizado."); return; }
   const kmTxt=document.getElementById("servKm").value.trim();
@@ -976,8 +1017,17 @@ function registrarServico(){
      (!dataValidaISO(v.km_data) || dataValidaISO(reg.data)>dataValidaISO(v.km_data)))
     v.km_data=dataValidaISO(reg.data);
   if(det.oleo||det.filtro) avisos.push(proximaTroca(v).texto+".");
-  salvar(); desenhar(); desenharFicha();
-  alert("Serviço registrado na linha do tempo."+(avisos.length?"\n"+avisos.join("\n"):""));
+  const gravou=await salvar();
+  desenhar(); desenharFicha();
+  // Confere na tela: o registro tem que estar na linha do tempo.
+  const naTela=(v.historico||[]).some(r=>r.id===reg.id) &&
+    document.getElementById("fichaCorpo").innerHTML.indexOf(esc(texto))>=0;
+  if(!naTela){
+    alert("⚠️ O serviço não apareceu na linha do tempo. Toque em salvar de novo; se continuar, me manda uma foto desta tela.");
+    return;
+  }
+  alert("Serviço registrado na linha do tempo."+(avisos.length?"\n"+avisos.join("\n"):"")+
+    (gravou?"":"\n⚠️ Mas a gravação na conta falhou: confira a internet e salve de novo antes de fechar."));
 }
 function excluirRegistro(id){
   const v=frota.find(x=>x.prefixo===fichaPrefixo); if(!v) return;
@@ -1472,7 +1522,14 @@ function mesclarImportacao(atual, nova){
     if(item.ultimo_oleo_km==null && antes.ultimo_oleo_km!=null){ item.ultimo_oleo_km=antes.ultimo_oleo_km; item.ultimo_oleo_origem=antes.ultimo_oleo_origem||null; }
     if(item.ultimo_filtro_km==null && antes.ultimo_filtro_km!=null){ item.ultimo_filtro_km=antes.ultimo_filtro_km; item.ultimo_filtro_origem=antes.ultimo_filtro_origem||null; }
     if(!item.cartao_abastecimento && antes.cartao_abastecimento) item.cartao_abastecimento=antes.cartao_abastecimento;
-    if((!item.historico||!item.historico.length) && antes.historico && antes.historico.length) item.historico=JSON.parse(JSON.stringify(antes.historico));
+    // Linha do tempo e UNIAO: servico que so existe de um lado nao some.
+    if(antes.historico && antes.historico.length){
+      if(!Array.isArray(item.historico)) item.historico=[];
+      const idsHist=new Set(item.historico.map(r=>r.id));
+      for(const r of antes.historico)
+        if(!r.id || !idsHist.has(r.id)) item.historico.push(JSON.parse(JSON.stringify(r)));
+      item.historico.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) || String(b.criado||"").localeCompare(String(a.criado||"")));
+    }
     if(!item.placa && antes.placa) item.placa=antes.placa;
     if(antes.etiqueta_manual){
       // Excecao: ADM manual que aparece nas cauteladas do PDF vira
@@ -1732,9 +1789,25 @@ if(typeof document!=="undefined"){
       if(snap.exists && snap.data().ultimaImportacao) ultimaDocData=snap.data().ultimaImportacao;
       if(snap.exists && snap.data().backupImportacao) backupImportacao=snap.data().backupImportacao;
       if(snap.exists && snap.data().veiculos && snap.data().veiculos.length){
-        frota=snap.data().veiculos;
+        /* Nuvem NAO apaga o aparelho: servico salvo aqui que ainda nao
+           subiu (gravacao na conta falhou) entra na mescla pela uniao
+           da linha do tempo, e o resultado e regravado na conta. */
+        const daNuvem=snap.data().veiculos;
+        const localAntes=frota;
+        frota=mesclarImportacao(localAntes, daNuvem);
+        let recuperou=false;
+        for(const v of frota){
+          const loc=localAntes.find(x=>x.prefixo===v.prefixo);
+          if(!loc || !Array.isArray(loc.historico)) continue;
+          if(!Array.isArray(v.historico)) v.historico=[];
+          const ids=new Set(v.historico.map(r=>r.id));
+          for(const r of loc.historico)
+            if(r.id && !ids.has(r.id)){ v.historico.push(JSON.parse(JSON.stringify(r))); recuperou=true; }
+          v.historico.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) || String(b.criado||"").localeCompare(String(a.criado||"")));
+        }
         try{ localStorage.setItem(CHAVE, JSON.stringify(frota));
           if(backupImportacao) localStorage.setItem(CHAVE+"Backup", JSON.stringify(backupImportacao)); }catch(e){}
+        if(recuperou) salvar();
       }else if(frota.length){ salvar(); }
     }catch(e){}
     nuvemCarregada=true; desenhar();
