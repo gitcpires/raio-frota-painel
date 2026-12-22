@@ -236,6 +236,72 @@ function piorClasse(v){
   return "";
 }
 
+/* ===== Servico manual -> ultima troca de oleo/filtro =====
+   Le o texto do servico cadastrado na mao. Conservador: exige verbo
+   de troca perto da palavra (ou padrao claro "oleo e filtro").
+   "vazamento de oleo", "completou oleo", "nivel do oleo" e
+   "filtro de ar" NAO contam. "filtro de oleo" sozinho e filtro. */
+function detectarTrocaServico(texto){
+  const t=String(texto||"").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+  const tok=t?t.split(" "):[];
+  const verbos=new Set(["troca","trocas","trocou","troquei","trocado","trocada","trocados","trocadas","trocando",
+    "substituicao","substituido","substituida","substituidos","substituidas","substituiu","substituir"]);
+  const participios=new Set(["trocado","trocada","trocados","trocadas","substituido","substituida","substituidos","substituidas"]);
+  const negativos=new Set(["vazamento","nivel","completou","completar","completado","completa","completando",
+    "verificar","verificacao","conferir","checar","limpeza","limpou","inspecao","revisao"]);
+  function negativoEntre(a,b){ for(let k=a;k<=b;k++) if(negativos.has(tok[k])) return true; return false; }
+  function verboPerto(i){
+    for(let j=Math.max(0,i-7);j<i;j++)
+      if(verbos.has(tok[j]) && !negativoEntre(j+1,i-1)) return true;
+    for(let j=i+1;j<=Math.min(tok.length-1,i+3);j++)
+      if(participios.has(tok[j])) return true;
+    return false;
+  }
+  let oleo=false, filtro=false;
+  for(let i=0;i<tok.length;i++){
+    if(tok[i]==="oleo"){
+      // "filtro de oleo": esse oleo e so o nome do filtro, nao troca de oleo.
+      if(i>=2 && tok[i-2]==="filtro" && tok[i-1]==="de") continue;
+      if(verboPerto(i)) oleo=true;
+      // Padrao claro "oleo e filtro" (sem contexto negativo antes).
+      if(tok[i+1]==="e" && tok[i+2]==="filtro" && !negativoEntre(Math.max(0,i-3),i-1)){ oleo=true; filtro=true; }
+    }
+    if(tok[i]==="filtro"){
+      if(tok[i+1]==="de" && ["ar","combustivel","cabine"].includes(tok[i+2])) continue;
+      if(verboPerto(i)) filtro=true;
+      // "filtro de oleo" escrito como servico curto conta como filtro.
+      if(tok[i+1]==="de" && tok[i+2]==="oleo" && tok.length<=6 && !negativoEntre(Math.max(0,i-3),i-1)) filtro=true;
+    }
+  }
+  return {oleo:oleo, filtro:filtro};
+}
+function candidatoTrocaHistorico(v,campo){
+  const regs=(v.historico||[]).filter(r=>r.km!=null && isFinite(r.km) &&
+    (detectarTrocaServico(r.texto)[campo] || r.tipo===campo));
+  regs.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) ||
+    String(b.criado||"").localeCompare(String(a.criado||"")) || (b.km-a.km));
+  return regs[0]||null;
+}
+/* Varre os servicos ja cadastrados e preenche a ultima troca a partir
+   do servico mais recente. Nunca apaga nem volta atras: so sobe o KM,
+   e respeita valor editado na mao (origem "manual"). */
+function aplicarTrocasDoHistorico(v){
+  let mudou=false;
+  for(const [campo,ultimo,origem] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem"],
+                                      ["filtro","ultimo_filtro_km","ultimo_filtro_origem"]]){
+    if(v[origem]==="manual" && v[ultimo]!=null) continue;
+    const cand=candidatoTrocaHistorico(v,campo);
+    if(!cand) continue;
+    if(v[ultimo]==null || cand.km>v[ultimo]){
+      v[ultimo]=cand.km; v[origem]=cand.id||null; mudou=true;
+    }else if(cand.km===v[ultimo] && !v[origem]){
+      v[origem]=cand.id||null; mudou=true;
+    }
+  }
+  return mudou;
+}
+
 function corrigirBase(){
   let mudou=false;
   for(const v of frota){
@@ -244,6 +310,7 @@ function corrigirBase(){
     if(v.placa==null){ v.placa=""; mudou=true; }
     if(v.cartao_abastecimento==null){ v.cartao_abastecimento=""; mudou=true; }
     if(!Array.isArray(v.historico)){ v.historico=[]; mudou=true; }
+    if(aplicarTrocasDoHistorico(v)) mudou=true;
   }
   if(mudou) salvar();
 }
@@ -352,6 +419,7 @@ function salvarEdicao(prefixo,pre){
   // Campo em branco na edicao nao apaga KM ja conhecido sem ele confirmar.
   if(novoKm==null && v.km_atual!=null && !confirm("Você deixou o KM atual em branco. Apagar o KM conhecido ("+fmt(v.km_atual)+") desta unidade?")) return;
   v.km_atual=novoKm; v.ultimo_oleo_km=num(pre+"oleo-"+prefixo); v.ultimo_filtro_km=num(pre+"filtro-"+prefixo);
+  v.ultimo_oleo_origem="manual"; v.ultimo_filtro_origem="manual";
   if(v.km_atual!=null && v.status_dia==="Falta atualizar") v.status_dia="Atualizado manual";
   salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
 }
@@ -365,9 +433,10 @@ function troquei(prefixo,campo){
   const oficina=prompt("Oficina da troca de "+nome+"? Pode deixar em branco ou cancelar se não quiser escrever.","");
   v[campo]=km;
   if(v.km_atual==null||km>v.km_atual) v.km_atual=km;
-  adicionarRegistro(v,{tipo:campo==="ultimo_oleo_km"?"oleo":"filtro",
+  const regTroca=adicionarRegistro(v,{tipo:campo==="ultimo_oleo_km"?"oleo":"filtro",
     texto:campo==="ultimo_oleo_km"?"Troca de óleo":"Troca de filtro",
     km:km, data:hojeISO(), oficina:(oficina||"").trim()});
+  v[campo==="ultimo_oleo_km"?"ultimo_oleo_origem":"ultimo_filtro_origem"]=regTroca.id;
   salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
 }
 
@@ -382,6 +451,7 @@ function adicionarRegistro(v,reg){
   reg.criado=new Date().toISOString();
   v.historico.push(reg);
   v.historico.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) || String(b.criado||"").localeCompare(String(a.criado||"")));
+  return reg;
 }
 function abrirFicha(prefixo){ fichaPrefixo=prefixo; desenharFicha();
   const f=document.getElementById("ficha"); f.style.display="block"; f.scrollTop=0; }
@@ -425,12 +495,13 @@ function desenharFicha(){
     <button onclick="salvarCartao()">Salvar cartão</button>
     <h2 style="font-size:17px;margin:18px 0 4px">Registrar serviço</h2>
     <label>Serviço realizado (escreva por extenso)</label>
-    <textarea id="servTexto" rows="3" placeholder="Ex.: troca da relação, pastilha de freio dianteira..."></textarea>
+    <textarea id="servTexto" rows="3" placeholder="Ex.: troca de óleo e filtro, pastilha de freio dianteira..."></textarea>
     <div class="dois">
       <div><label>KM</label><input type="number" id="servKm" value="${v.km_atual==null?"":v.km_atual}"></div>
       <div><label>Data</label><input type="date" id="servData" value="${hojeISO()}"></div>
     </div>
     <label>Nome da oficina</label><input type="text" id="servOficina" placeholder="Oficina">
+    <p class="aviso">Se o serviço for troca de óleo e/ou filtro, escreva isso no texto: o painel atualiza a última troca com o KM acima.</p>
     <button onclick="registrarServico()">Salvar serviço na linha do tempo</button>
     <h2 style="font-size:17px;margin:18px 0 4px">Linha do tempo</h2>
     <button class="sec" onclick="exportarVeiculo()">Exportar este veículo (CSV com serviços)</button>
@@ -473,12 +544,31 @@ function registrarServico(){
   const texto=document.getElementById("servTexto").value.trim();
   if(!texto){ alert("Escreva o serviço realizado."); return; }
   const kmTxt=document.getElementById("servKm").value.trim();
-  adicionarRegistro(v,{tipo:"servico", texto:texto,
-    km:kmTxt===""?null:parseInt(kmTxt,10),
+  const km=kmTxt===""?null:parseInt(kmTxt,10);
+  const reg=adicionarRegistro(v,{tipo:"servico", texto:texto, km:km,
     data:document.getElementById("servData").value||"",
     oficina:document.getElementById("servOficina").value.trim()});
-  salvar(); desenharFicha();
-  alert("Serviço registrado na linha do tempo.");
+  // O servico manual ja e o registro: nao cria outro na linha do tempo.
+  // Se o texto indicar troca de oleo/filtro, atualiza a ultima troca.
+  const det=detectarTrocaServico(texto);
+  const avisos=[];
+  for(const [campo,ultimo,origem,nome] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem","óleo"],
+                                           ["filtro","ultimo_filtro_km","ultimo_filtro_origem","filtro"]]){
+    if(!det[campo]) continue;
+    if(km==null || !isFinite(km)){
+      avisos.push("Não atualizei a última troca de "+nome+" porque o KM do serviço ficou em branco.");
+    }else if(v[ultimo]==null || km>v[ultimo]){
+      v[ultimo]=km; v[origem]=reg.id;
+      avisos.push("Última troca de "+nome+" atualizada para "+fmt(km)+" km.");
+    }else if(km===v[ultimo]){
+      if(!v[origem] || v[origem]==="manual") v[origem]=reg.id;
+      avisos.push("Última troca de "+nome+" já estava em "+fmt(km)+" km.");
+    }else{
+      avisos.push("Mantive a última troca de "+nome+" em "+fmt(v[ultimo])+" km, maior que o KM deste serviço ("+fmt(km)+" km), para não voltar atrás.");
+    }
+  }
+  salvar(); desenhar(); desenharFicha();
+  alert("Serviço registrado na linha do tempo."+(avisos.length?"\n"+avisos.join("\n"):""));
 }
 function excluirRegistro(id){
   const v=frota.find(x=>x.prefixo===fichaPrefixo); if(!v) return;
@@ -486,7 +576,27 @@ function excluirRegistro(id){
   if(!confirm("Apagar este registro?\n"+(r.texto||""))) return;
   if(!confirm("Tem certeza? Só este registro será apagado.")) return;
   v.historico=v.historico.filter(x=>x.id!==id);
-  salvar(); desenharFicha();
+  // Se o registro apagado era a fonte da ultima troca, recalcula pelos
+  // servicos restantes. Sem nenhum restante, mantem o valor (seguro:
+  // nao apaga alerta por acidente) e avisa para conferir na mao.
+  const det=detectarTrocaServico(r.texto);
+  const avisos=[];
+  for(const [campo,ultimo,origem,nome] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem","óleo"],
+                                           ["filtro","ultimo_filtro_km","ultimo_filtro_origem","filtro"]]){
+    const eraFonte=(det[campo]||r.tipo===campo) &&
+      (v[origem]===id || (!v[origem] && r.km!=null && r.km===v[ultimo]));
+    if(!eraFonte) continue;
+    const cand=candidatoTrocaHistorico(v,campo);
+    if(cand){
+      v[ultimo]=cand.km; v[origem]=cand.id||null;
+      avisos.push("Última troca de "+nome+" recalculada pelos serviços restantes: "+fmt(cand.km)+" km.");
+    }else{
+      v[origem]=null;
+      avisos.push("Mantive a última troca de "+nome+" em "+fmt(v[ultimo])+" km, pois não restou outro serviço de troca. Se estiver errado, corrija em Editar veículo.");
+    }
+  }
+  salvar(); desenhar(); desenharFicha();
+  if(avisos.length) alert("Registro apagado.\n"+avisos.join("\n"));
 }
 
 /* ===== Data do documento (extraída do próprio PDF) =====
@@ -866,8 +976,8 @@ function mesclarImportacao(atual, nova){
     // KM menor que o conhecido nunca sobrescreve (erro de leitura/digitacao).
     // KM IGUAL e valido: veiculo nao rodou; mantem e segue atualizado.
     if(item.km_atual!=null && antes.km_atual!=null && item.km_atual<antes.km_atual) item.km_atual=antes.km_atual;
-    if(item.ultimo_oleo_km==null && antes.ultimo_oleo_km!=null) item.ultimo_oleo_km=antes.ultimo_oleo_km;
-    if(item.ultimo_filtro_km==null && antes.ultimo_filtro_km!=null) item.ultimo_filtro_km=antes.ultimo_filtro_km;
+    if(item.ultimo_oleo_km==null && antes.ultimo_oleo_km!=null){ item.ultimo_oleo_km=antes.ultimo_oleo_km; item.ultimo_oleo_origem=antes.ultimo_oleo_origem||null; }
+    if(item.ultimo_filtro_km==null && antes.ultimo_filtro_km!=null){ item.ultimo_filtro_km=antes.ultimo_filtro_km; item.ultimo_filtro_origem=antes.ultimo_filtro_origem||null; }
     if(!item.cartao_abastecimento && antes.cartao_abastecimento) item.cartao_abastecimento=antes.cartao_abastecimento;
     if((!item.historico||!item.historico.length) && antes.historico && antes.historico.length) item.historico=JSON.parse(JSON.stringify(antes.historico));
     if(!item.placa && antes.placa) item.placa=antes.placa;
