@@ -302,27 +302,45 @@ function candidatoTrocaHistorico(v,campo){
    varredura nunca mais atualizava, mesmo com troca registrada depois.
    O servico cadastrado e a fonte: se o KM dele e maior, ele vence. */
 function aplicarTrocasDoHistorico(v){
-  let mudou=false, maiorKmServico=null;
+  let mudou=false;
   for(const [campo,ultimo,origem] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem"],
                                       ["filtro","ultimo_filtro_km","ultimo_filtro_origem"]]){
     const atual=numeroKm(v[ultimo]);
     if(atual!==v[ultimo] && atual!=null){ v[ultimo]=atual; mudou=true; }
     const cand=candidatoTrocaHistorico(v,campo);
     if(!cand) continue;
-    if(maiorKmServico==null || cand.km>maiorKmServico) maiorKmServico=cand.km;
     if(atual==null || cand.km>atual){
       v[ultimo]=cand.km; v[origem]=cand.id; mudou=true;
     }else if(cand.km===atual && v[origem]!==cand.id){
       v[origem]=cand.id; mudou=true;
     }
   }
-  // Unidade sem KM atual conhecido: o KM do servico de troca e a
-  // leitura mais recente que existe; sem isso o alerta fica
-  // "Sem leitura" mesmo com a ultima troca preenchida.
-  if(numeroKm(v.km_atual)==null && maiorKmServico!=null){
-    v.km_atual=maiorKmServico; mudou=true;
-  }
+  if(garantirKmAtualMinimo(v)) mudou=true;
   return mudou;
+}
+/* Regra pedida em 22/12/2026: se nao tiver KM maior cadastrado, o KM
+   atual e o KM da ultima troca (oleo ou filtro, o maior dos dois).
+   KM atual vazio ou menor que a ultima troca sobe para ela; KM atual
+   maior ja cadastrado nunca volta atras. Nao mexe no status do dia:
+   KM vindo da troca nao finge que veio do documento (continua
+   "Falta atualizar" se nao veio do PDF do dia), so marca a origem
+   para a tela mostrar de onde o KM saiu. PDF futuro com KM maior
+   atualiza normal; com KM menor cai em "Conferir" sem apagar. */
+function garantirKmAtualMinimo(v){
+  const oleo=numeroKm(v.ultimo_oleo_km), filtro=numeroKm(v.ultimo_filtro_km);
+  const piso=oleo==null?filtro:(filtro==null?oleo:Math.max(oleo,filtro));
+  if(piso==null) return false;
+  const atual=numeroKm(v.km_atual);
+  if(atual==null || atual<piso){
+    v.km_atual=piso; v.km_atual_origem="ultima_troca";
+    return true;
+  }
+  if(atual!==v.km_atual){ v.km_atual=atual; return true; }
+  // KM atual ja maior que a ultima troca: a origem antiga nao vale mais.
+  if(atual>piso && v.km_atual_origem==="ultima_troca"){
+    delete v.km_atual_origem; return true;
+  }
+  return false;
 }
 
 function corrigirBase(){
@@ -398,7 +416,7 @@ function desenhar(){
       const filtro=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
       return `<article class="card" onclick="abrirFicha('${esc(v.prefixo)}')" title="Toque para abrir a ficha">
         <div class="topo"><div><div class="prefixo">${v.prefixo}</div><div class="placa">${v.placa} · ${v.tipo} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${v.etiqueta||"Operacional"}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+v.cautelado_nome:""}</span></div></div>
-        <div><div class="km num">${fmt(v.km_atual)} km</div><div class="status">${v.status_dia}</div></div>
+        <div><div class="km num">${fmt(v.km_atual)} km</div><div class="status">${v.status_dia}${v.km_atual_origem==="ultima_troca"?"<br>KM atual pela última troca":""}</div></div>
         <button class="lixo" title="Excluir veículo" aria-label="Excluir ${esc(v.prefixo)}" onclick="event.stopPropagation();excluirVeiculo('${esc(v.prefixo)}')">🗑️</button></div>
         ${v.motivo?`<div class="linha" style="color:#F97066;font-weight:700">⚠️ ${v.motivo}</div>`:""}
         <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
@@ -448,8 +466,16 @@ function salvarEdicao(prefixo,pre){
   if(novoOleo!==numeroKm(v.ultimo_oleo_km)) v.ultimo_oleo_origem="manual";
   if(novoFiltro!==numeroKm(v.ultimo_filtro_km)) v.ultimo_filtro_origem="manual";
   v.ultimo_oleo_km=novoOleo; v.ultimo_filtro_km=novoFiltro;
-  if(v.km_atual!=null && v.status_dia==="Falta atualizar") v.status_dia="Atualizado manual";
+  if(novoKm!=null && v.km_atual_origem==="ultima_troca" &&
+     novoKm>Math.max(novoOleo||0,novoFiltro||0)) delete v.km_atual_origem;
+  // KM atual nunca menor que a ultima troca: se a troca digitada e
+  // maior, o KM atual sobe para ela (nunca volta atras de KM maior).
+  const subiu=garantirKmAtualMinimo(v);
+  // So vira "Atualizado manual" se ele mesmo digitou o KM atual.
+  // KM preenchido pela ultima troca mantem "Falta atualizar".
+  if(novoKm!=null && v.status_dia==="Falta atualizar") v.status_dia="Atualizado manual";
   salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
+  if(subiu) alert("KM atual ajustado para "+fmt(v.km_atual)+" km, o KM da última troca, pois não havia KM maior cadastrado.");
 }
 function troquei(prefixo,campo){
   const v=frota.find(x=>x.prefixo===prefixo);
@@ -460,7 +486,7 @@ function troquei(prefixo,campo){
   if(!km){ alert("KM inválido, nada foi gravado."); return; }
   const oficina=prompt("Oficina da troca de "+nome+"? Pode deixar em branco ou cancelar se não quiser escrever.","");
   v[campo]=km;
-  if(v.km_atual==null||km>v.km_atual) v.km_atual=km;
+  garantirKmAtualMinimo(v);
   const regTroca=adicionarRegistro(v,{tipo:campo==="ultimo_oleo_km"?"oleo":"filtro",
     texto:campo==="ultimo_oleo_km"?"Troca de óleo":"Troca de filtro",
     km:km, data:hojeISO(), oficina:(oficina||"").trim()});
@@ -495,7 +521,7 @@ function desenharFicha(){
     <button class="sec" onclick="fecharFicha()">‹ Voltar para a lista</button>
     <div class="topo" style="margin-top:8px"><div><div class="prefixo" style="font-size:24px">${esc(v.prefixo)}</div>
     <div class="placa">${esc(v.placa)} · ${esc(v.tipo)} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${esc(v.etiqueta||"Operacional")}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+esc(v.cautelado_nome):""}</span></div></div>
-    <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${esc(v.status_dia||"")}${v.doc_data?"<br>KM do documento de "+fmtData(v.doc_data):""}</div></div></div>
+    <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${esc(v.status_dia||"")}${v.km_atual_origem==="ultima_troca"?"<br>KM atual pela última troca registrada":(v.doc_data?"<br>KM do documento de "+fmtData(v.doc_data):"")}</div></div></div>
     ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${esc(v.motivo)}</div>`:""}
     <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_oleo_km)} km${v.ultimo_oleo_km!=null?" · próxima: "+fmt(v.ultimo_oleo_km+PARAMS[v.tipo].oleo)+" km":""}</span></div>
     <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_filtro_km)} km${v.ultimo_filtro_km!=null?" · próxima: "+fmt(v.ultimo_filtro_km+PARAMS[v.tipo].filtro)+" km":""}</span></div>
@@ -529,7 +555,7 @@ function desenharFicha(){
       <div><label>Data</label><input type="date" id="servData" value="${hojeISO()}"></div>
     </div>
     <label>Nome da oficina</label><input type="text" id="servOficina" placeholder="Oficina">
-    <p class="aviso">Se o serviço for troca de óleo e/ou filtro, escreva isso no texto: o painel atualiza a última troca com o KM acima.</p>
+    <p class="aviso">Se o serviço for troca de óleo e/ou filtro, escreva isso no texto: o painel atualiza a última troca com o KM acima. Se não houver KM maior cadastrado, o KM atual passa a ser o KM da última troca.</p>
     <button onclick="registrarServico()">Salvar serviço na linha do tempo</button>
     <h2 style="font-size:17px;margin:18px 0 4px">Linha do tempo</h2>
     <button class="sec" onclick="exportarVeiculo()">Exportar este veículo (CSV com serviços)</button>
@@ -595,6 +621,9 @@ function registrarServico(){
       avisos.push("Mantive a última troca de "+nome+" em "+fmt(v[ultimo])+" km, maior que o KM deste serviço ("+fmt(km)+" km), para não voltar atrás.");
     }
   }
+  // Sem KM maior cadastrado, o KM atual passa a ser o da ultima troca.
+  if(garantirKmAtualMinimo(v))
+    avisos.push("KM atual atualizado para "+fmt(v.km_atual)+" km, o KM da última troca, pois não havia KM maior cadastrado.");
   salvar(); desenhar(); desenharFicha();
   alert("Serviço registrado na linha do tempo."+(avisos.length?"\n"+avisos.join("\n"):""));
 }
@@ -623,6 +652,7 @@ function excluirRegistro(id){
       avisos.push("Mantive a última troca de "+nome+" em "+fmt(v[ultimo])+" km, pois não restou outro serviço de troca. Se estiver errado, corrija em Editar veículo.");
     }
   }
+  garantirKmAtualMinimo(v); // nunca volta o KM atual atras
   salvar(); desenhar(); desenharFicha();
   if(avisos.length) alert("Registro apagado.\n"+avisos.join("\n"));
 }
@@ -771,11 +801,16 @@ function aplicar(base, registros, dataDoc){
     const item=JSON.parse(JSON.stringify(v));
     const turnos=registros[v.prefixo]||{};
     const escolhido=turnos.B?"B":(turnos.A?"A":null);
-    if(!escolhido){ item.status_dia="Falta atualizar"; return item; }
+    if(!escolhido){ item.status_dia="Falta atualizar"; garantirKmAtualMinimo(item); return item; }
     const r=turnos[escolhido];
     const erros=[];
-    if(v.km_atual!=null && r.final<v.km_atual){
-      erros.push("ERRO: KM novo ("+fmt(r.final)+") menor que o anterior ("+fmt(v.km_atual)+"). Não gravei.");
+    // Anterior de verdade: o maior entre KM atual e ultima troca.
+    // PDF com KM menor que isso cai em "Conferir" e nao apaga nada,
+    // mesmo se o KM atual tiver vindo da ultima troca.
+    const anterior=Math.max(numeroKm(v.km_atual)||0,
+      numeroKm(v.ultimo_oleo_km)||0, numeroKm(v.ultimo_filtro_km)||0);
+    if(anterior>0 && r.final<anterior){
+      erros.push("ERRO: KM novo ("+fmt(r.final)+") menor que o anterior ("+fmt(anterior)+"). Não gravei.");
     }
     if(r.inicial+r.rodado!==r.final){
       erros.push("ERRO: a conta não fecha. "+fmt(r.inicial)+" + "+fmt(r.rodado)+" = "+fmt(r.inicial+r.rodado)+", mas o KM final lido foi "+fmt(r.final)+". Não gravei.");
@@ -785,6 +820,7 @@ function aplicar(base, registros, dataDoc){
       item.motivo=erros.join(" ");
     }else{
       item.status_dia="Atualizado (Turno "+escolhido+")"; item.km_atual=r.final; delete item.motivo;
+      delete item.km_atual_origem; // agora o KM veio do documento
       if(dataDoc) item.doc_data=dataDoc;
     }
     return item;
@@ -999,7 +1035,7 @@ function mesclarImportacao(atual, nova){
   return nova.map(nv=>{
     const item=JSON.parse(JSON.stringify(nv));
     const antes=porPrefixo[item.prefixo];
-    if(!antes) return item;
+    if(!antes){ garantirKmAtualMinimo(item); return item; }
     if(item.km_atual==null && antes.km_atual!=null) item.km_atual=antes.km_atual;
     // KM menor que o conhecido nunca sobrescreve (erro de leitura/digitacao).
     // KM IGUAL e valido: veiculo nao rodou; mantem e segue atualizado.
@@ -1018,6 +1054,8 @@ function mesclarImportacao(atual, nova){
       item.etiqueta_manual=true; item.tipo=antes.tipo||item.tipo;
     }
     if(!item.doc_data && antes.doc_data) item.doc_data=antes.doc_data;
+    if(item.km_atual===antes.km_atual && antes.km_atual_origem) item.km_atual_origem=antes.km_atual_origem;
+    garantirKmAtualMinimo(item);
     return item;
   });
 }
