@@ -297,8 +297,14 @@ function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,
 
 function alerta(v, campo, intervalo){
   if(v.km_atual==null) return {classe:"mut", texto:"Sem leitura"};
-  if(v[campo]==null) return {classe:"mut", texto:"Informar últ. troca"};
-  const falta = (v[campo]+intervalo) - v.km_atual;
+  /* O alerta conta para o KM da proxima troca DO CICLO (ver
+     proximaTroca), nao para ultimo+intervalo isolado: se a ultima
+     troca foi so oleo, o filtro vence junto com o oleo na proxima,
+     mesmo com o KM antigo do filtro vazio ou desalinhado. */
+  const prox=proximaTroca(v);
+  const alvo=campo==="ultimo_filtro_km"?prox.proxFiltro:prox.proxOleo;
+  if(alvo==null) return {classe:"mut", texto:"Informar últ. troca"};
+  const falta = alvo - v.km_atual;
   if(falta<=0) return {classe:"bad", texto:"TROCAR AGORA"};
   if(falta<=250) return {classe:"warn2", texto:"Quase lá: faltam "+fmt(falta)+" km"};
   if(falta<=MARGEM) return {classe:"warn", texto:"Atenção: faltam "+fmt(falta)+" km"};
@@ -311,46 +317,83 @@ function piorClasse(v){
   if(a.classe==="ok"&&b.classe==="ok") return "ok";
   return "";
 }
-/* ===== Proxima troca: alternancia oleo / oleo+filtro =====
-   O intervalo do filtro e o dobro do oleo em todos os tipos
-   (Falcon 2500/5000, motos 3000/6000, VTR 5000/10000), entao as
-   paradas alternam: oleo+filtro -> so oleo -> oleo+filtro...
-   Proxima de oleo = ultima oleo + intervalo; idem filtro. Se a do
-   oleo vem antes, a proxima parada e SO OLEO; se coincidem ou o
-   filtro vence antes/junto, a proxima e OLEO E FILTRO no KM mais
-   cedo dos dois. Sem o KM de um dos dois, nao inventa: avisa que
-   falta aquele KM para saber o que troca na proxima. */
+/* ===== Proxima troca: o ciclo e definido pela troca mais recente =====
+   Regra sem excecao (reforcada por Cristiano em 22/12/2026): o
+   intervalo do filtro e o dobro do oleo em todos os tipos (Falcon
+   2500/5000, motos 3000/6000, VTR 5000/10000) e as paradas alternam.
+   - Ultima troca foi SO OLEO em K: a proxima e OLEO E FILTRO em
+     K + intervalo do oleo. Os dois botoes e os dois alertas contam
+     para esse mesmo KM, mesmo que o KM antigo do filtro esteja
+     vazio ou desalinhado (filtro antigo nao muda a proxima).
+   - Ultima troca foi OLEO E FILTRO em K: a proxima e SO OLEO em
+     K + intervalo do oleo; o filtro so na seguinte, K + intervalo
+     do filtro.
+   Vale para servico com caixa marcada, botao Troca oleo/filtro,
+   edicao manual do KM da troca e servico antigo pelo texto: o tipo
+   da ultima troca vem do registro mais recente quando ele sustenta
+   os KM gravados; sem registro, dos proprios KM (oleo maior que o
+   filtro = foi so oleo; iguais = foi oleo e filtro; so oleo sem
+   filtro = foi so oleo). NUNCA existe troca so de filtro na pratica
+   dele (explicado em 22/12/2026): KM de filtro mais novo que o do
+   oleo, ou filtro sem oleo, conta como oleo e filtro naquele KM,
+   com o campo do oleo apenas desatualizado. */
 function proximaTroca(v){
   const par=PARAMS[v.tipo]||PARAMS["XT660"];
-  const oleo=(typeof numeroKm==="function")?numeroKm(v.ultimo_oleo_km):v.ultimo_oleo_km;
-  const filtro=(typeof numeroKm==="function")?numeroKm(v.ultimo_filtro_km):v.ultimo_filtro_km;
-  const proxOleo=oleo==null?null:oleo+par.oleo;
-  const proxFiltro=filtro==null?null:filtro+par.filtro;
-  if(proxOleo!=null && proxFiltro!=null){
-    if(proxOleo<proxFiltro)
-      return {km:proxOleo, oQue:"so_oleo", proxOleo:proxOleo, proxFiltro:proxFiltro,
-        texto:"Próxima: só óleo em "+fmt(proxOleo)+" km"};
-    return {km:Math.min(proxOleo,proxFiltro), oQue:"oleo_filtro", proxOleo:proxOleo, proxFiltro:proxFiltro,
-      texto:"Próxima: óleo e filtro em "+fmt(Math.min(proxOleo,proxFiltro))+" km"};
+  const oleo=numeroKm(v.ultimo_oleo_km);
+  const filtro=numeroKm(v.ultimo_filtro_km);
+  // Registro de troca mais recente (maior KM; desempate por data).
+  const regs=(v.historico||[])
+    .map(r=>({reg:r, km:numeroKm(r.km), det:marcacaoTrocaRegistro(r)}))
+    .filter(x=>x.km!=null && (x.det.oleo||x.det.filtro));
+  regs.sort((a,b)=>(b.km-a.km) ||
+    String(b.reg.data||"").localeCompare(String(a.reg.data||"")) ||
+    String(b.reg.criado||"").localeCompare(String(a.reg.criado||"")));
+  const rec=regs.length?regs[0]:null;
+  // O registro manda no tipo da ultima troca se ele alcanca os KM
+  // gravados. KM manual maior que o registro e troca mais nova sem
+  // registro: ai quem manda sao os campos.
+  const recManda=rec && rec.det.oleo &&
+    (oleo==null || rec.km>=oleo) && (filtro==null || rec.km>=filtro);
+  let ultimaTipo=null, ultimaKm=null;
+  if(recManda){
+    ultimaTipo=rec.det.filtro?"oleo_filtro":"so_oleo";
+    ultimaKm=rec.km;
+  }else if(oleo!=null && (filtro==null || oleo>filtro)){
+    ultimaTipo="so_oleo"; ultimaKm=oleo;
+  }else if(filtro!=null && (oleo==null || filtro>=oleo)){
+    // Filtro nunca e trocado sozinho: esse KM foi oleo e filtro.
+    ultimaTipo="oleo_filtro"; ultimaKm=filtro;
   }
-  if(proxOleo!=null)
-    return {km:proxOleo, oQue:"oleo_sem_filtro", proxOleo:proxOleo, proxFiltro:null,
-      texto:"Próxima troca de óleo em "+fmt(proxOleo)+" km · falta o KM do filtro para saber se é só óleo ou óleo e filtro"};
-  if(proxFiltro!=null)
-    return {km:proxFiltro, oQue:"filtro_sem_oleo", proxOleo:null, proxFiltro:proxFiltro,
-      texto:"Próxima troca de filtro em "+fmt(proxFiltro)+" km · falta o KM do óleo para saber se é só filtro ou óleo e filtro"};
+  if(ultimaTipo==="so_oleo"){
+    const prox=ultimaKm+par.oleo;
+    return {km:prox, oQue:"oleo_filtro", proxOleo:prox, proxFiltro:prox,
+      ultimaTipo:ultimaTipo, ultimaKm:ultimaKm,
+      texto:"Próxima: óleo e filtro em "+fmt(prox)+" km"};
+  }
+  if(ultimaTipo==="oleo_filtro"){
+    const proxOleo=ultimaKm+par.oleo, proxFiltro=ultimaKm+par.filtro;
+    return {km:proxOleo, oQue:"so_oleo", proxOleo:proxOleo, proxFiltro:proxFiltro,
+      ultimaTipo:ultimaTipo, ultimaKm:ultimaKm,
+      texto:"Próxima: só óleo em "+fmt(proxOleo)+" km"};
+  }
   return {km:null, oQue:null, proxOleo:null, proxFiltro:null,
+    ultimaTipo:null, ultimaKm:null,
     texto:"Informe a última troca para calcular a próxima"};
 }
 
 /* Dois botoes de troca (pedido de 22/12/2026): "Troca oleo" e
-   "Troca filtro", cada um com o KM da proxima troca daquele item
-   dentro do botao. Sem botao grande de confirmar nem texto repetido:
-   a alternancia aparece nos dois KM (o menor e a proxima parada). */
+   "Troca filtro", cada um com o KM da proxima parada dentro do
+   botao. Filtro nunca e trocado sozinho: o botao Troca filtro
+   mostra a proxima parada de OLEO E FILTRO, nunca uma parada so
+   de filtro. Sem botao grande de confirmar nem texto repetido. */
 function botoesTroca(v){
   const prox=proximaTroca(v);
-  const rotO=prox.proxOleo!=null?"próxima "+fmt(prox.proxOleo)+" km":"sem última troca registrada";
-  const rotF=prox.proxFiltro!=null?"próxima "+fmt(prox.proxFiltro)+" km":"sem última troca registrada";
+  const rotO=prox.proxOleo!=null
+    ? (prox.proxOleo===prox.proxFiltro?"óleo e filtro · ":"só óleo · ")+fmt(prox.proxOleo)+" km"
+    : "sem última troca registrada";
+  const rotF=prox.proxFiltro!=null
+    ? "óleo e filtro · "+fmt(prox.proxFiltro)+" km"
+    : "sem última troca registrada";
   return `<div class="dois">
       <button class="sec" onclick="event.stopPropagation();troquei('${esc(v.prefixo)}','ultimo_oleo_km')">Troca óleo<small>${rotO}</small></button>
       <button class="sec" onclick="event.stopPropagation();troquei('${esc(v.prefixo)}','ultimo_filtro_km')">Troca filtro<small>${rotF}</small></button>
@@ -410,11 +453,16 @@ function detectarTrocaServico(texto){
    nao muda ultima troca, data da troca, data de atualizacao nem KM. */
 function marcacaoTrocaRegistro(r){
   if(!r) return {oleo:false, filtro:false};
+  let det;
   if(typeof r.troca_oleo==="boolean" || typeof r.troca_filtro==="boolean")
-    return {oleo:!!r.troca_oleo, filtro:!!r.troca_filtro};
-  if(r.tipo==="oleo") return {oleo:true, filtro:false};
-  if(r.tipo==="filtro") return {oleo:false, filtro:true};
-  return detectarTrocaServico(r.texto);
+    det={oleo:!!r.troca_oleo, filtro:!!r.troca_filtro};
+  else if(r.tipo==="oleo") det={oleo:true, filtro:false};
+  else if(r.tipo==="filtro") det={oleo:false, filtro:true};
+  else det=detectarTrocaServico(r.texto);
+  // Filtro nunca e trocado sozinho: registro so de filtro conta
+  // como oleo e filtro para o ciclo (e para a ultima troca).
+  if(det.filtro && !det.oleo) det.oleo=true;
+  return det;
 }
 function rotuloTrocaRegistro(r){
   const m=marcacaoTrocaRegistro(r);
@@ -793,8 +841,10 @@ function salvarEdicao(prefixo,pre){
 /* Troca de oleo/filtro (simplificado a pedido dele em 22/12/2026):
    tocar em "Troca oleo" ou "Troca filtro" abre uma caixinha com o KM
    sugerido ja preenchido (KM atual, editavel) e a data de hoje
-   (editavel, pode escolher outra). Se o outro item vence junto na
-   alternancia, a caixinha ja vem marcada "tambem troquei...".
+   (editavel, pode escolher outra). Filtro nunca e trocado sozinho:
+   pelo botao Troca filtro, a confirmacao e sempre oleo e filtro,
+   com o oleo junto e travado. Pelo Troca oleo, se o filtro vence
+   junto na alternancia, a caixinha ja vem marcada "tambem troquei".
    Confirmar registra na linha do tempo com essa data/KM e recalcula
    a proxima. Cancelar nao muda nada: fica sem registrar. */
 let trocaAberta=null;
@@ -802,24 +852,32 @@ function troquei(prefixo,campo){
   const v=frota.find(x=>x.prefixo===prefixo); if(!v) return;
   const prox=proximaTroca(v);
   const oleo=campo==="ultimo_oleo_km";
-  const nome=oleo?"óleo":"filtro", outroNome=oleo?"filtro":"óleo";
   const proxItem=oleo?prox.proxOleo:prox.proxFiltro;
   const proxOutro=oleo?prox.proxFiltro:prox.proxOleo;
   trocaAberta={prefixo:prefixo,campo:campo};
-  document.getElementById("trocaTitulo").textContent="Troca de "+nome+" · "+prefixo;
+  document.getElementById("trocaTitulo").textContent=
+    (oleo?"Troca de óleo":"Troca de óleo e filtro")+" · "+prefixo;
   document.getElementById("trocaSub").textContent=proxItem!=null
-    ? "Próxima troca de "+nome+" calculada em "+fmt(proxItem)+" km."
-    : "Sem última troca de "+nome+" registrada ainda.";
+    ? "Próxima "+(oleo?(prox.proxOleo===prox.proxFiltro?"de óleo e filtro":"só de óleo"):"de óleo e filtro")+
+      " calculada em "+fmt(proxItem)+" km."
+    : "Sem última troca registrada ainda.";
   const kmSugerido=numeroKm(v.km_atual)!=null?numeroKm(v.km_atual):(proxItem!=null?proxItem:"");
   document.getElementById("trocaKm").value=kmSugerido;
   document.getElementById("trocaData").value=hojeISO();
   document.getElementById("trocaOficina").value="";
-  // Outro item vencendo junto (mesma parada da alternancia ou antes):
-  // opcao ja marcada. Senao, desmarcada, ele marca se trocou junto.
-  const junto=proxOutro!=null && proxItem!=null && proxOutro<=proxItem;
-  document.getElementById("trocaTambem").checked=!!junto;
-  document.getElementById("trocaTambemTexto").textContent="Também troquei o "+outroNome+
-    (proxOutro!=null?" (próxima dele em "+fmt(proxOutro)+" km)":"");
+  const caixa=document.getElementById("trocaTambem");
+  if(!oleo){
+    // Filtro sempre junto com oleo: marcado e travado.
+    caixa.checked=true; caixa.disabled=true;
+    document.getElementById("trocaTambemTexto").textContent=
+      "Óleo junto (filtro nunca é trocado sozinho)";
+  }else{
+    caixa.disabled=false;
+    const junto=proxOutro!=null && proxItem!=null && proxOutro<=proxItem;
+    caixa.checked=!!junto;
+    document.getElementById("trocaTambemTexto").textContent="Também troquei o filtro"+
+      (proxOutro!=null?" (óleo e filtro em "+fmt(proxOutro)+" km)":"");
+  }
   document.getElementById("modalTroca").style.display="block";
 }
 function fecharTroca(){
@@ -832,7 +890,10 @@ function gravarTroca(){
   const v=frota.find(x=>x.prefixo===prefixo); if(!v){ fecharTroca(); return; }
   const oleo=campo==="ultimo_oleo_km";
   const tambem=document.getElementById("trocaTambem").checked;
-  const fazOleo=oleo||tambem, fazFiltro=!oleo||tambem;
+  // Oleo entra em toda parada; pelo botao Troca filtro e sempre
+  // oleo e filtro, sem excecao. So oleo e so pelo botao Troca oleo
+  // com a caixa do filtro desmarcada.
+  const fazOleo=true, fazFiltro=!oleo||tambem;
   const km=parseInt(String(document.getElementById("trocaKm").value).replace(/\D/g,""),10);
   if(!km){ alert("KM inválido, nada foi gravado."); return; }
   const data=document.getElementById("trocaData").value||hojeISO();
@@ -911,7 +972,7 @@ function desenharFicha(){
     <textarea id="servTexto" rows="3" placeholder="Ex.: troca de óleo e filtro, pastilha de freio dianteira..." oninput="preMarcarTrocaServico()"></textarea>
     <div class="caixasTroca">
       <label class="checkLinha"><input type="checkbox" id="servTrocaOleo" onchange="this.dataset.manual='1'"><span>Óleo</span></label>
-      <label class="checkLinha"><input type="checkbox" id="servTrocaFiltro" onchange="this.dataset.manual='1'"><span>Filtro</span></label>
+      <label class="checkLinha"><input type="checkbox" id="servTrocaFiltro" onchange="this.dataset.manual='1';caixaFiltroServico()"><span>Filtro</span></label>
     </div>
     <div class="dois">
       <div><label>KM</label><input type="number" id="servKm" value="${v.km_atual==null?"":v.km_atual}"></div>
@@ -966,6 +1027,13 @@ function preMarcarTrocaServico(){
   const cf=document.getElementById("servTrocaFiltro");
   if(co && !co.dataset.manual) co.checked=!!det.oleo;
   if(cf && !cf.dataset.manual) cf.checked=!!det.filtro;
+  caixaFiltroServico();
+}
+/* Filtro nunca e trocado sozinho: marcar Filtro marca Oleo junto. */
+function caixaFiltroServico(){
+  const co=document.getElementById("servTrocaOleo");
+  const cf=document.getElementById("servTrocaFiltro");
+  if(co && cf && cf.checked) co.checked=true;
 }
 async function registrarServico(){
   try{ await registrarServicoInterno(); }
@@ -983,8 +1051,11 @@ async function registrarServicoInterno(){
   const kmTxt=document.getElementById("servKm").value.trim();
   const km=kmTxt===""?null:parseInt(kmTxt,10);
   // Quem manda e a caixa marcada, nao o texto. Sem caixa: servico comum.
+  // So filtro marcado conta como oleo e filtro: filtro nunca e sozinho.
   const det={oleo:document.getElementById("servTrocaOleo").checked,
              filtro:document.getElementById("servTrocaFiltro").checked};
+  const soFiltroMarcado=det.filtro && !det.oleo;
+  if(soFiltroMarcado) det.oleo=true;
   const reg=adicionarRegistro(v,{tipo:"servico", texto:texto, km:km,
     troca_oleo:!!det.oleo, troca_filtro:!!det.filtro,
     data:document.getElementById("servData").value||"",
@@ -992,6 +1063,7 @@ async function registrarServicoInterno(){
   // O servico manual ja e o registro: nao cria outro na linha do tempo.
   // So servico marcado como troca atualiza a ultima troca.
   const avisos=[];
+  if(soFiltroMarcado) avisos.push("Filtro nunca é trocado sozinho: contei como óleo e filtro.");
   for(const [campo,ultimo,origem,nome] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem","óleo"],
                                            ["filtro","ultimo_filtro_km","ultimo_filtro_origem","filtro"]]){
     if(!det[campo]) continue;
