@@ -25,16 +25,23 @@
   .ring{width:72px;height:72px;flex:none;border-radius:50%;display:grid;place-items:center}
   .ring>div{width:57px;height:57px;border-radius:50%;background:#10294D;display:grid;place-items:center;text-align:center}
   .ring b{font-size:16px} .ring small{color:#9CC4E4;font-size:9.5px;display:block}
-  .hero h2{font-size:17px;line-height:1.25;margin:0;white-space:nowrap} .hero p{color:#B9D6F2;font-size:12.5px;margin:3px 0 0;line-height:1.35}
+  .hero h2{font-size:17px;line-height:1.25;margin:0;overflow-wrap:break-word} .hero p{color:#B9D6F2;font-size:12.5px;margin:3px 0 0;line-height:1.35}
   .chips{display:grid;grid-template-columns:1.15fr .8fr 1.9fr .85fr;gap:6px;margin:0 0 10px}
-  .chip{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 4px;font-size:11px;color:var(--mut);text-align:center;white-space:nowrap;overflow:hidden}
+  .chip{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 4px;font-size:11px;color:var(--mut);text-align:center;overflow-wrap:break-word;line-height:1.25;min-width:0}
   #recado{margin:8px 0} #recado:empty{display:none}
   .chip b{color:var(--txt)} .chip.bad b{color:var(--bad)} .chip.warn b{color:var(--warn)}
-  button{text-align:center;background:var(--info);color:#fff;border:0;border-radius:14px;padding:14px;font-size:15px;font-weight:600;width:100%;margin:6px 0;cursor:pointer}
-  button.sec{background:#1B2740;color:#D0D5DD} button.perigo{background:#5a2b2b}
-  input[type=search],input[type=number],input[type=text],input[type=email],input[type=password],input[type=date],select,textarea{width:100%;padding:13px;border-radius:14px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:16px;font-family:inherit}
-  .sec{padding:16px 0 10px;display:flex;justify-content:space-between;align-items:baseline}
-  .sec b{font-size:16px} .sec span{color:var(--sky);font-size:13px;font-weight:600}
+  button{text-align:center;background:var(--info);color:#fff;border:0;border-radius:14px;padding:14px 12px;font-size:15px;font-weight:600;width:100%;max-width:100%;margin:6px 0;cursor:pointer;white-space:normal;overflow-wrap:break-word;line-height:1.3;min-width:0;font-family:inherit}
+  button.sec{background:#1B2740;color:#D0D5DD;display:block} button.perigo{background:#5a2b2b}
+  button small{display:block;font-size:12px;font-weight:600;color:#9CC4E4;margin-top:2px}
+  button.sec small{color:var(--mut)}
+  .modalFundo{display:none;position:fixed;inset:0;background:rgba(4,8,16,.72);z-index:60;padding:18px;overflow-y:auto}
+  .modalCaixa{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;max-width:440px;margin:8vh auto 0}
+  .modalCaixa h2{font-size:18px;margin:0 0 4px}
+  .checkLinha{display:flex;gap:10px;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0;font-size:14.5px;color:var(--txt);cursor:pointer}
+  .checkLinha input{width:20px;height:20px;flex:none}
+  input[type=search],input[type=number],input[type=text],input[type=email],input[type=password],input[type=date],select,textarea{width:100%;max-width:100%;min-width:0;padding:13px;border-radius:14px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:16px;font-family:inherit}
+  div.sec{padding:16px 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  div.sec b{font-size:16px} div.sec span{color:var(--sky);font-size:13px;font-weight:600}
   .hscroll{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 10px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
   .hcard{flex:none;width:158px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;cursor:pointer;scroll-snap-align:start}
   .hic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;margin-bottom:10px;font-size:18px}
@@ -42,9 +49,11 @@
   .hcard .st{font-size:13px;font-weight:700;line-height:1.3;min-height:34px} .hcard .km{color:#D0D5DD;font-size:13px;margin-top:6px}
   .card{background:var(--card2);border:1px solid #1B2740;border-radius:16px;padding:13px 14px;margin:0 0 10px;cursor:pointer}
   .topo{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .topo>*{min-width:0} .prefixo,.placa,.linha,.hcard .pre,.hcard .sub,.hcard .st{overflow-wrap:break-word}
+  .tag{white-space:normal}
   .prefixo{font-size:16px;font-weight:700} .placa{color:var(--mut);font-size:12.5px;margin-top:2px}
   .km{font-size:16px;font-weight:700;text-align:right} .status{font-size:12px;color:var(--mut);text-align:right;margin-top:2px}
-  .kmdata{font-size:11.5px;color:var(--mut);text-align:right;margin-top:1px;white-space:nowrap}
+  .kmdata{font-size:11.5px;color:var(--mut);text-align:right;margin-top:1px;overflow-wrap:break-word}
   .hcard .kmdata{text-align:left}
   .linha{font-size:13.5px;margin-top:8px;color:#D0D5DD}
   .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:700;vertical-align:1px}
@@ -52,20 +61,22 @@
   details{margin-top:8px} summary{color:var(--sky);font-size:13.5px;padding:6px 0;cursor:pointer}
   label{font-size:13px;color:var(--mut);display:block;margin:10px 0 4px}
   .dois{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .dois>*{min-width:0}
   #previa,#previaCriacao{display:none;background:var(--card);border:1px solid var(--info);border-radius:18px;padding:16px;margin:12px 0}
-  #previa table{width:100%;border-collapse:collapse;font-size:14px} #previa td{padding:7px 4px;border-bottom:1px solid var(--line)}
+  #previa table{width:100%;border-collapse:collapse;font-size:14px} #previa td{padding:7px 4px;border-bottom:1px solid var(--line);overflow-wrap:break-word}
+  #previa,#previaCriacao,.card,.hcard,.registro,.editavel{overflow-wrap:break-word}
   .aviso{color:var(--mut);font-size:13px;line-height:1.5}
   .lixo{background:none;color:var(--mut);width:auto;padding:2px 6px;margin:0;font-size:15px;opacity:.55}
   .editavel{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0}
   #formAdicionar{display:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:10px 0}
   #filtros{display:flex;gap:8px;margin:10px 0 4px;overflow-x:auto;padding-bottom:4px}
-  .filtro{flex:1;width:auto;white-space:nowrap;background:var(--card);color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:10px 6px;font-size:13px}
+  .filtro{flex:1 1 0;width:auto;min-width:0;overflow-wrap:break-word;background:var(--card);color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:10px 6px;font-size:13px}
   .filtro.ativo{background:var(--info);color:#fff;border-color:var(--info)}
   #ficha{display:none;position:fixed;inset:0;background:var(--bg);z-index:30;overflow-y:auto;padding:18px 20px 40px}
   #ficha .dentro{max-width:760px;margin:0 auto}
   .registro{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--sky);border-radius:14px;padding:11px 13px;margin:8px 0}
   .registro .quando{color:var(--mut);font-size:13px}
-  .registro .texto{font-size:15px;margin-top:4px;white-space:pre-wrap}
+  .registro .texto{font-size:15px;margin-top:4px;white-space:pre-wrap;overflow-wrap:break-word}
   .nav{position:fixed;left:0;right:0;bottom:0;background:#0E1626;border-top:1px solid #1B2740;padding:10px 28px calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;z-index:25}
   .navitem{display:grid;justify-items:center;gap:3px;color:#667085;font-size:11.5px;font-weight:600;width:70px;background:none;border:0;margin:0;padding:4px 0;cursor:pointer}
   .navitem.on{color:var(--sky)}
@@ -165,6 +176,22 @@ Crie a lista das suas unidades. É uma vez só.<br><br>
 <input type="file" onchange="importarBase(this)" style="display:block;width:100%;margin-top:10px;padding:12px;font-size:15px"></label>
 </div>
   <section id="ficha"><div class="dentro" id="fichaCorpo"></div></section>
+  <div class="modalFundo" id="modalTroca" onclick="if(event.target===this)fecharTroca()">
+    <div class="modalCaixa">
+      <h2 id="trocaTitulo">Troca</h2>
+      <p class="aviso" id="trocaSub" style="margin:0"></p>
+      <label>KM da troca (corrija se precisar)</label>
+      <input type="number" id="trocaKm" inputmode="numeric">
+      <label>Data da troca</label>
+      <input type="date" id="trocaData">
+      <label class="checkLinha" id="trocaTambemLinha"><input type="checkbox" id="trocaTambem"><span id="trocaTambemTexto"></span></label>
+      <label>Oficina (pode deixar em branco)</label>
+      <input type="text" id="trocaOficina" placeholder="Oficina">
+      <button id="btnGravarTroca" onclick="gravarTroca()">Confirmar e registrar</button>
+      <button class="sec" onclick="fecharTroca()">Cancelar</button>
+    </div>
+  </div>
+
   <p class="aviso">Os dados ficam guardados na sua conta (login), então você acessa de outro celular ou PC com o mesmo e-mail e senha. O PDF é lido aqui e descartado: o painel guarda só unidade, KM e data. Sem nomes de policiais. Faça a exportação de vez em quando como cópia de segurança.</p>
   <div id="menuMais">
     <b>Mais opções</b>
@@ -267,6 +294,20 @@ function proximaTroca(v){
       texto:"Próxima troca de filtro em "+fmt(proxFiltro)+" km · falta o KM do óleo para saber se é só filtro ou óleo e filtro"};
   return {km:null, oQue:null, proxOleo:null, proxFiltro:null,
     texto:"Informe a última troca para calcular a próxima"};
+}
+
+/* Dois botoes de troca (pedido de 22/12/2026): "Troca oleo" e
+   "Troca filtro", cada um com o KM da proxima troca daquele item
+   dentro do botao. Sem botao grande de confirmar nem texto repetido:
+   a alternancia aparece nos dois KM (o menor e a proxima parada). */
+function botoesTroca(v){
+  const prox=proximaTroca(v);
+  const rotO=prox.proxOleo!=null?"próxima "+fmt(prox.proxOleo)+" km":"sem última troca registrada";
+  const rotF=prox.proxFiltro!=null?"próxima "+fmt(prox.proxFiltro)+" km":"sem última troca registrada";
+  return `<div class="dois">
+      <button class="sec" onclick="event.stopPropagation();troquei('${esc(v.prefixo)}','ultimo_oleo_km')">Troca óleo<small>${rotO}</small></button>
+      <button class="sec" onclick="event.stopPropagation();troquei('${esc(v.prefixo)}','ultimo_filtro_km')">Troca filtro<small>${rotF}</small></button>
+    </div>`;
 }
 function linhaProximaTroca(v){
   const p=proximaTroca(v);
@@ -533,18 +574,13 @@ function desenhar(){
   const cartaoAtencao=v=>{
     const t=textoAtencao(v);
     const pend=pendenciaKm(v);
-    const aO=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), aF=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
-    const trocaPerto=["bad","warn","warn2"].includes(aO.classe)||["bad","warn","warn2"].includes(aF.classe);
-    const prox=proximaTroca(v);
-    const btnConfirmar=(trocaPerto&&prox.km!=null)
-      ? `<button class="sec" style="margin-top:8px;padding:9px 10px;font-size:13px" onclick="event.stopPropagation();confirmarTroca('${esc(v.prefixo)}')">Confirmar troca</button>` : "";
     const motivoExtra=(pend && pend.motivo!==t.texto && pend.motivo!=="Sem data de atualização")
       ? `<div class="sub" style="margin:2px 0 0">${esc(pend.motivo)}</div>` : "";
     return `<article class="hcard" onclick="abrirFicha('${esc(v.prefixo)}')" title="Toque para abrir a ficha">
       <span class="hic" style="background:${t.fundo};color:${t.cor}">⚠️</span>
       <div class="pre">${esc(v.prefixo)}</div><div class="sub">${esc(v.tipo)} · ${esc(v.placa)}</div>
       <div class="st" style="color:${t.cor}">${t.texto}</div>${motivoExtra}
-      <div class="km num">${fmt(v.km_atual)} km</div>${pend&&pend.motivo==="Sem data de atualização"?"":linhaDataKm(v)}${btnConfirmar}</article>`;
+      <div class="km num">${fmt(v.km_atual)} km</div>${pend&&pend.motivo==="Sem data de atualização"?"":linhaDataKm(v)}</article>`;
   };
   const cartaoLista=v=>{
       const oleo=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo);
@@ -570,10 +606,7 @@ function desenhar(){
           <label>KM da última troca de óleo</label><input type="number" id="oleo-${v.prefixo}" value="${v.ultimo_oleo_km??""}">
           <label>KM da última troca de filtro</label><input type="number" id="filtro-${v.prefixo}" value="${v.ultimo_filtro_km??""}">
           <button onclick="salvarEdicao('${v.prefixo}')">Salvar</button>
-          <div class="dois">
-            <button class="sec" onclick="troquei('${v.prefixo}','ultimo_oleo_km')">Troquei óleo hoje</button>
-            <button class="sec" onclick="troquei('${v.prefixo}','ultimo_filtro_km')">Troquei filtro hoje</button>
-          </div>
+          ${botoesTroca(v)}
         </details></article>`;
   };
   lista.innerHTML =
@@ -635,65 +668,69 @@ function salvarEdicao(prefixo,pre){
   if(prefixoMudou) alert("Prefixo corrigido para "+novoPrefixo+". KM, serviços e etiqueta continuam os mesmos.");
   if(subiu) alert("KM atual ajustado para "+fmt(v.km_atual)+" km, o KM da última troca, pois não havia KM maior cadastrado.");
 }
+/* Troca de oleo/filtro (simplificado a pedido dele em 22/12/2026):
+   tocar em "Troca oleo" ou "Troca filtro" abre uma caixinha com o KM
+   sugerido ja preenchido (KM atual, editavel) e a data de hoje
+   (editavel, pode escolher outra). Se o outro item vence junto na
+   alternancia, a caixinha ja vem marcada "tambem troquei...".
+   Confirmar registra na linha do tempo com essa data/KM e recalcula
+   a proxima. Cancelar nao muda nada: fica sem registrar. */
+let trocaAberta=null;
 function troquei(prefixo,campo){
-  const v=frota.find(x=>x.prefixo===prefixo);
-  const nome=campo==="ultimo_oleo_km"?"óleo":"filtro";
-  const resp=prompt("KM da troca de "+nome+" da "+prefixo+"? Corrija se o KM não estiver atualizado.", v.km_atual==null?"":v.km_atual);
-  if(resp===null) return;
-  const km=parseInt(String(resp).replace(/\D/g,""),10);
-  if(!km){ alert("KM inválido, nada foi gravado."); return; }
-  const oficina=prompt("Oficina da troca de "+nome+"? Pode deixar em branco ou cancelar se não quiser escrever.","");
-  v[campo]=km;
-  garantirKmAtualMinimo(v,hojeISO());
-  if(numeroKm(v.km_atual)===km) v.km_data=hojeISO();
-  const regTroca=adicionarRegistro(v,{tipo:campo==="ultimo_oleo_km"?"oleo":"filtro",
-    texto:campo==="ultimo_oleo_km"?"Troca de óleo":"Troca de filtro",
-    km:km, data:hojeISO(), oficina:(oficina||"").trim()});
-  v[campo==="ultimo_oleo_km"?"ultimo_oleo_origem":"ultimo_filtro_origem"]=regTroca.id;
-  salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
-  alert("Troca de "+nome+" registrada em "+fmt(km)+" km. "+proximaTroca(v).texto+".");
-}
-
-
-/* Confirmar a troca calculada (pedido de 22/12/2026): o painel mostra
-   a proxima troca ja calculada com botao "Confirmar troca". Ao tocar,
-   abre o KM ja preenchido (editavel, pode ter trocado um pouco antes
-   ou depois) e o que foi trocado conforme o calculo (editavel).
-   Confirmando: registra na linha do tempo, atualiza a ultima troca e
-   ja calcula a proxima da alternancia. Se NAO confirmar (cancelar em
-   qualquer pergunta), nada muda: fica sem registrar, alerta continua.
-   O painel nunca marca troca sozinho so porque chegou no KM. */
-function confirmarTroca(prefixo){
   const v=frota.find(x=>x.prefixo===prefixo); if(!v) return;
   const prox=proximaTroca(v);
-  if(prox.km==null){ alert("Informe a última troca de óleo/filtro primeiro, para o painel calcular a próxima."); return; }
-  const kmSugerido=numeroKm(v.km_atual)!=null?numeroKm(v.km_atual):prox.km;
-  const respKm=prompt(prox.texto+".\nKM em que a troca foi feita? Corrija se trocou um pouco antes ou depois.", kmSugerido);
-  if(respKm===null) return; // nao confirmou: nada muda
-  const km=parseInt(String(respKm).replace(/\D/g,""),10);
+  const oleo=campo==="ultimo_oleo_km";
+  const nome=oleo?"óleo":"filtro", outroNome=oleo?"filtro":"óleo";
+  const proxItem=oleo?prox.proxOleo:prox.proxFiltro;
+  const proxOutro=oleo?prox.proxFiltro:prox.proxOleo;
+  trocaAberta={prefixo:prefixo,campo:campo};
+  document.getElementById("trocaTitulo").textContent="Troca de "+nome+" · "+prefixo;
+  document.getElementById("trocaSub").textContent=proxItem!=null
+    ? "Próxima troca de "+nome+" calculada em "+fmt(proxItem)+" km."
+    : "Sem última troca de "+nome+" registrada ainda.";
+  const kmSugerido=numeroKm(v.km_atual)!=null?numeroKm(v.km_atual):(proxItem!=null?proxItem:"");
+  document.getElementById("trocaKm").value=kmSugerido;
+  document.getElementById("trocaData").value=hojeISO();
+  document.getElementById("trocaOficina").value="";
+  // Outro item vencendo junto (mesma parada da alternancia ou antes):
+  // opcao ja marcada. Senao, desmarcada, ele marca se trocou junto.
+  const junto=proxOutro!=null && proxItem!=null && proxOutro<=proxItem;
+  document.getElementById("trocaTambem").checked=!!junto;
+  document.getElementById("trocaTambemTexto").textContent="Também troquei o "+outroNome+
+    (proxOutro!=null?" (próxima dele em "+fmt(proxOutro)+" km)":"");
+  document.getElementById("modalTroca").style.display="block";
+}
+function fecharTroca(){
+  trocaAberta=null;
+  document.getElementById("modalTroca").style.display="none";
+}
+function gravarTroca(){
+  if(!trocaAberta) return;
+  const {prefixo,campo}=trocaAberta;
+  const v=frota.find(x=>x.prefixo===prefixo); if(!v){ fecharTroca(); return; }
+  const oleo=campo==="ultimo_oleo_km";
+  const tambem=document.getElementById("trocaTambem").checked;
+  const fazOleo=oleo||tambem, fazFiltro=!oleo||tambem;
+  const km=parseInt(String(document.getElementById("trocaKm").value).replace(/\D/g,""),10);
   if(!km){ alert("KM inválido, nada foi gravado."); return; }
-  const padrao=prox.oQue==="oleo_filtro"?"2":prox.oQue==="filtro_sem_oleo"?"3":"1";
-  const respOQue=prompt("O que foi trocado?\n1 = só óleo\n2 = óleo e filtro\n3 = só filtro", padrao);
-  if(respOQue===null) return; // nao confirmou: nada muda
-  const escolha=String(respOQue).trim();
-  if(!["1","2","3"].includes(escolha)){ alert("Escolha 1, 2 ou 3. Nada foi gravado."); return; }
-  const fazOleo=escolha==="1"||escolha==="2", fazFiltro=escolha==="2"||escolha==="3";
+  const data=document.getElementById("trocaData").value||hojeISO();
   const ultimoMaior=Math.max(fazOleo?(numeroKm(v.ultimo_oleo_km)||0):0,
                              fazFiltro?(numeroKm(v.ultimo_filtro_km)||0):0);
   if(km<ultimoMaior){
     alert("ERRO: o KM da troca ("+fmt(km)+") é menor que a última troca já registrada ("+fmt(ultimoMaior)+"). Nada foi gravado.");
     return;
   }
-  const oficina=prompt("Oficina da troca? Pode deixar em branco ou cancelar se não quiser escrever.","");
+  const oficina=document.getElementById("trocaOficina").value.trim();
   const texto=fazOleo&&fazFiltro?"Troca de óleo e filtro":fazOleo?"Troca de óleo":"Troca de filtro";
   const reg=adicionarRegistro(v,{tipo:fazOleo&&fazFiltro?"servico":fazOleo?"oleo":"filtro",
-    texto:texto, km:km, data:hojeISO(), oficina:(oficina||"").trim()});
+    texto:texto, km:km, data:data, oficina:oficina});
   if(fazOleo){ v.ultimo_oleo_km=km; v.ultimo_oleo_origem=reg.id; }
   if(fazFiltro){ v.ultimo_filtro_km=km; v.ultimo_filtro_origem=reg.id; }
-  garantirKmAtualMinimo(v,hojeISO());
-  if(numeroKm(v.km_atual)===km) v.km_data=hojeISO();
+  garantirKmAtualMinimo(v,data);
+  if(numeroKm(v.km_atual)===km) v.km_data=data;
+  fecharTroca();
   salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
-  alert(texto+" registrada em "+fmt(km)+" km. "+proximaTroca(v).texto+".");
+  alert(texto+" registrada em "+fmt(km)+" km ("+fmtData(data)+"). "+proximaTroca(v).texto+".");
 }
 
 /* ===== Ficha do veículo: cartão de abastecimento, serviços e linha do tempo ===== */
@@ -726,13 +763,7 @@ function desenharFicha(){
     ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${esc(v.motivo)}</div>`:""}
     <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_oleo_km)} km (a cada ${fmt(PARAMS[v.tipo].oleo)} km)</span></div>
     <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_filtro_km)} km (a cada ${fmt(PARAMS[v.tipo].filtro)} km)</span></div>
-    ${linhaProximaTroca(v)}
-    ${proximaTroca(v).km!=null?`<button onclick="confirmarTroca('${esc(v.prefixo)}')">Confirmar troca</button>
-    <p class="aviso">Só registra quando você confirmar. Se não confirmar, fica sem registrar e o alerta continua.</p>`:""}
-    <div class="dois">
-      <button class="sec" onclick="troquei('${esc(v.prefixo)}','ultimo_oleo_km')">Troquei óleo hoje</button>
-      <button class="sec" onclick="troquei('${esc(v.prefixo)}','ultimo_filtro_km')">Troquei filtro hoje</button>
-    </div>
+    ${botoesTroca(v)}
     <details style="margin-top:14px"><summary>Editar veículo / registrar troca</summary>
       <label>Prefixo</label><input type="text" id="ficha-prefixo-${esc(v.prefixo)}" value="${esc(v.prefixo)}">
       <label>Tipo</label><select id="ficha-tipo-${esc(v.prefixo)}">
