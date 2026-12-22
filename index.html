@@ -44,6 +44,8 @@
   .topo{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
   .prefixo{font-size:16px;font-weight:700} .placa{color:var(--mut);font-size:12.5px;margin-top:2px}
   .km{font-size:16px;font-weight:700;text-align:right} .status{font-size:12px;color:var(--mut);text-align:right;margin-top:2px}
+  .kmdata{font-size:11.5px;color:var(--mut);text-align:right;margin-top:1px;white-space:nowrap}
+  .hcard .kmdata{text-align:left}
   .linha{font-size:13.5px;margin-top:8px;color:#D0D5DD}
   .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:700;vertical-align:1px}
   .tag.ok{background:#053321;color:#32D583}.tag.warn{background:#3a2c05;color:#FDB022}.tag.warn2{background:#3a2205;color:#F79009}.tag.bad{background:#3a0d0a;color:#F97066}.tag.mut{background:#1B2740;color:var(--mut)}
@@ -403,6 +405,21 @@ function pendenciaKm(v,hoje){
   if(dias>15) return {motivo:"Há "+dias+" dias sem atualizar", dias:dias};
   return null;
 }
+/* Linha de data abaixo do KM (pedido de 22/12/2026): usa a MESMA
+   dataAtualizacaoKm da regra dos 15 dias, para nao haver duas verdades.
+   Origem honesta numa linha so, sem repetir com o status. */
+function textoDataKm(v){
+  if(numeroKm(v.km_atual)==null) return "";
+  const data=dataAtualizacaoKm(v);
+  if(!data) return "Sem data de atualização";
+  if(v.km_atual_origem==="ultima_troca") return "Pela última troca · "+fmtData(data);
+  if(dataValidaISO(v.doc_data) && data===v.doc_data) return "Documento de "+fmtData(data);
+  return "Atualizado em "+fmtData(data);
+}
+function linhaDataKm(v){
+  const t=textoDataKm(v);
+  return t?`<div class="kmdata">${esc(t)}</div>`:"";
+}
 
 function corrigirBase(){
   let mudou=false;
@@ -476,20 +493,20 @@ function desenhar(){
   const cartaoAtencao=v=>{
     const t=textoAtencao(v);
     const pend=pendenciaKm(v);
-    const motivoExtra=(pend && pend.motivo!==t.texto)
+    const motivoExtra=(pend && pend.motivo!==t.texto && pend.motivo!=="Sem data de atualização")
       ? `<div class="sub" style="margin:2px 0 0">${esc(pend.motivo)}</div>` : "";
     return `<article class="hcard" onclick="abrirFicha('${esc(v.prefixo)}')" title="Toque para abrir a ficha">
       <span class="hic" style="background:${t.fundo};color:${t.cor}">⚠️</span>
       <div class="pre">${esc(v.prefixo)}</div><div class="sub">${esc(v.tipo)} · ${esc(v.placa)}</div>
       <div class="st" style="color:${t.cor}">${t.texto}</div>${motivoExtra}
-      <div class="km num">${fmt(v.km_atual)} km</div></article>`;
+      <div class="km num">${fmt(v.km_atual)} km</div>${pend&&pend.motivo==="Sem data de atualização"?"":linhaDataKm(v)}</article>`;
   };
   const cartaoLista=v=>{
       const oleo=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo);
       const filtro=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
       return `<article class="card" onclick="abrirFicha('${esc(v.prefixo)}')" title="Toque para abrir a ficha">
         <div class="topo"><div><div class="prefixo">${v.prefixo}</div><div class="placa">${v.placa} · ${v.tipo} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${v.etiqueta||"Operacional"}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+v.cautelado_nome:""}</span></div></div>
-        <div><div class="km num">${fmt(v.km_atual)} km</div><div class="status">${v.status_dia}${v.km_atual_origem==="ultima_troca"?"<br>KM atual pela última troca":""}</div></div>
+        <div><div class="km num">${fmt(v.km_atual)} km</div>${linhaDataKm(v)}<div class="status">${v.status_dia}</div></div>
         <button class="lixo" title="Excluir veículo" aria-label="Excluir ${esc(v.prefixo)}" onclick="event.stopPropagation();excluirVeiculo('${esc(v.prefixo)}')">🗑️</button></div>
         ${v.motivo?`<div class="linha" style="color:#F97066;font-weight:700">⚠️ ${v.motivo}</div>`:""}
         <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
@@ -599,7 +616,7 @@ function desenharFicha(){
     <button class="sec" onclick="fecharFicha()">‹ Voltar para a lista</button>
     <div class="topo" style="margin-top:8px"><div><div class="prefixo" style="font-size:24px">${esc(v.prefixo)}</div>
     <div class="placa">${esc(v.placa)} · ${esc(v.tipo)} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${esc(v.etiqueta||"Operacional")}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+esc(v.cautelado_nome):""}</span></div></div>
-    <div><div class="km">${fmt(v.km_atual)} km</div><div class="status">${esc(v.status_dia||"")}${v.km_atual_origem==="ultima_troca"?"<br>KM atual pela última troca registrada":(v.doc_data?"<br>KM do documento de "+fmtData(v.doc_data):"")}</div></div></div>
+    <div><div class="km">${fmt(v.km_atual)} km</div>${linhaDataKm(v)}<div class="status">${esc(v.status_dia||"")}</div></div></div>
     ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${esc(v.motivo)}</div>`:""}
     <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_oleo_km)} km${v.ultimo_oleo_km!=null?" · próxima: "+fmt(v.ultimo_oleo_km+PARAMS[v.tipo].oleo)+" km":""}</span></div>
     <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_filtro_km)} km${v.ultimo_filtro_km!=null?" · próxima: "+fmt(v.ultimo_filtro_km+PARAMS[v.tipo].filtro)+" km":""}</span></div>
