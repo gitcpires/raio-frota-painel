@@ -276,28 +276,51 @@ function detectarTrocaServico(texto){
   }
   return {oleo:oleo, filtro:filtro};
 }
+/* KM pode ter vindo guardado como texto ("196.495" ou "196495"):
+   normaliza para numero antes de comparar, senao a varredura falha. */
+function numeroKm(x){
+  if(x==null || x==="") return null;
+  if(typeof x==="number") return isFinite(x)?x:null;
+  const digitos=String(x).replace(/\D/g,"");
+  if(!digitos) return null;
+  const n=parseInt(digitos,10);
+  return isFinite(n)?n:null;
+}
 function candidatoTrocaHistorico(v,campo){
-  const regs=(v.historico||[]).filter(r=>r.km!=null && isFinite(r.km) &&
-    (detectarTrocaServico(r.texto)[campo] || r.tipo===campo));
-  regs.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) ||
-    String(b.criado||"").localeCompare(String(a.criado||"")) || (b.km-a.km));
-  return regs[0]||null;
+  const regs=(v.historico||[])
+    .map(r=>({reg:r, km:numeroKm(r.km)}))
+    .filter(x=>x.km!=null &&
+      (detectarTrocaServico(x.reg.texto)[campo] || x.reg.tipo===campo));
+  regs.sort((a,b)=>String(b.reg.data||"").localeCompare(String(a.reg.data||"")) ||
+    String(b.reg.criado||"").localeCompare(String(a.reg.criado||"")) || (b.km-a.km));
+  return regs.length?{id:regs[0].reg.id||null, km:regs[0].km, data:regs[0].reg.data||""}:null;
 }
 /* Varre os servicos ja cadastrados e preenche a ultima troca a partir
-   do servico mais recente. Nunca apaga nem volta atras: so sobe o KM,
-   e respeita valor editado na mao (origem "manual"). */
+   do servico mais recente. Nunca apaga nem volta atras: so sobe o KM.
+   Valor marcado "manual" NAO bloqueia servico com KM maior: editar o
+   veiculo (etiqueta, tipo) marcava a ultima troca como manual e a
+   varredura nunca mais atualizava, mesmo com troca registrada depois.
+   O servico cadastrado e a fonte: se o KM dele e maior, ele vence. */
 function aplicarTrocasDoHistorico(v){
-  let mudou=false;
+  let mudou=false, maiorKmServico=null;
   for(const [campo,ultimo,origem] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem"],
                                       ["filtro","ultimo_filtro_km","ultimo_filtro_origem"]]){
-    if(v[origem]==="manual" && v[ultimo]!=null) continue;
+    const atual=numeroKm(v[ultimo]);
+    if(atual!==v[ultimo] && atual!=null){ v[ultimo]=atual; mudou=true; }
     const cand=candidatoTrocaHistorico(v,campo);
     if(!cand) continue;
-    if(v[ultimo]==null || cand.km>v[ultimo]){
-      v[ultimo]=cand.km; v[origem]=cand.id||null; mudou=true;
-    }else if(cand.km===v[ultimo] && !v[origem]){
-      v[origem]=cand.id||null; mudou=true;
+    if(maiorKmServico==null || cand.km>maiorKmServico) maiorKmServico=cand.km;
+    if(atual==null || cand.km>atual){
+      v[ultimo]=cand.km; v[origem]=cand.id; mudou=true;
+    }else if(cand.km===atual && v[origem]!==cand.id){
+      v[origem]=cand.id; mudou=true;
     }
+  }
+  // Unidade sem KM atual conhecido: o KM do servico de troca e a
+  // leitura mais recente que existe; sem isso o alerta fica
+  // "Sem leitura" mesmo com a ultima troca preenchida.
+  if(numeroKm(v.km_atual)==null && maiorKmServico!=null){
+    v.km_atual=maiorKmServico; mudou=true;
   }
   return mudou;
 }
@@ -418,8 +441,13 @@ function salvarEdicao(prefixo,pre){
   v.etiqueta_manual=true;
   // Campo em branco na edicao nao apaga KM ja conhecido sem ele confirmar.
   if(novoKm==null && v.km_atual!=null && !confirm("Você deixou o KM atual em branco. Apagar o KM conhecido ("+fmt(v.km_atual)+") desta unidade?")) return;
-  v.km_atual=novoKm; v.ultimo_oleo_km=num(pre+"oleo-"+prefixo); v.ultimo_filtro_km=num(pre+"filtro-"+prefixo);
-  v.ultimo_oleo_origem="manual"; v.ultimo_filtro_origem="manual";
+  v.km_atual=novoKm;
+  // So marca "manual" se ele realmente mudou o valor da ultima troca.
+  // Editar etiqueta/tipo nao pode travar a atualizacao pelos servicos.
+  const novoOleo=num(pre+"oleo-"+prefixo), novoFiltro=num(pre+"filtro-"+prefixo);
+  if(novoOleo!==numeroKm(v.ultimo_oleo_km)) v.ultimo_oleo_origem="manual";
+  if(novoFiltro!==numeroKm(v.ultimo_filtro_km)) v.ultimo_filtro_origem="manual";
+  v.ultimo_oleo_km=novoOleo; v.ultimo_filtro_km=novoFiltro;
   if(v.km_atual!=null && v.status_dia==="Falta atualizar") v.status_dia="Atualizado manual";
   salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
 }
