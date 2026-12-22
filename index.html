@@ -184,7 +184,7 @@ Crie a lista das suas unidades. É uma vez só.<br><br>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 "use strict";
-const PARAMS = {"XT660":{oleo:3000,filtro:6000},"Africa Twin":{oleo:3000,filtro:6000},"VTR":{oleo:5000,filtro:10000},"Falcon":{oleo:3000,filtro:6000}};
+const PARAMS = {"XT660":{oleo:3000,filtro:6000},"Africa Twin":{oleo:3000,filtro:6000},"VTR":{oleo:5000,filtro:10000},"Falcon":{oleo:2500,filtro:5000}};
 const MARGEM = 500;
 const BASE = [];
 
@@ -233,9 +233,45 @@ function alerta(v, campo, intervalo){
 function piorClasse(v){
   const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
   if(a.classe==="bad"||b.classe==="bad"||v.status_dia==="Conferir") return "bad";
-  if(a.classe==="warn"||b.classe==="warn") return "warn";
+  if(a.classe==="warn"||b.classe==="warn"||a.classe==="warn2"||b.classe==="warn2") return "warn";
   if(a.classe==="ok"&&b.classe==="ok") return "ok";
   return "";
+}
+/* ===== Proxima troca: alternancia oleo / oleo+filtro =====
+   O intervalo do filtro e o dobro do oleo em todos os tipos
+   (Falcon 2500/5000, motos 3000/6000, VTR 5000/10000), entao as
+   paradas alternam: oleo+filtro -> so oleo -> oleo+filtro...
+   Proxima de oleo = ultima oleo + intervalo; idem filtro. Se a do
+   oleo vem antes, a proxima parada e SO OLEO; se coincidem ou o
+   filtro vence antes/junto, a proxima e OLEO E FILTRO no KM mais
+   cedo dos dois. Sem o KM de um dos dois, nao inventa: avisa que
+   falta aquele KM para saber o que troca na proxima. */
+function proximaTroca(v){
+  const par=PARAMS[v.tipo]||PARAMS["XT660"];
+  const oleo=(typeof numeroKm==="function")?numeroKm(v.ultimo_oleo_km):v.ultimo_oleo_km;
+  const filtro=(typeof numeroKm==="function")?numeroKm(v.ultimo_filtro_km):v.ultimo_filtro_km;
+  const proxOleo=oleo==null?null:oleo+par.oleo;
+  const proxFiltro=filtro==null?null:filtro+par.filtro;
+  if(proxOleo!=null && proxFiltro!=null){
+    if(proxOleo<proxFiltro)
+      return {km:proxOleo, oQue:"so_oleo", proxOleo:proxOleo, proxFiltro:proxFiltro,
+        texto:"Próxima: só óleo em "+fmt(proxOleo)+" km"};
+    return {km:Math.min(proxOleo,proxFiltro), oQue:"oleo_filtro", proxOleo:proxOleo, proxFiltro:proxFiltro,
+      texto:"Próxima: óleo e filtro em "+fmt(Math.min(proxOleo,proxFiltro))+" km"};
+  }
+  if(proxOleo!=null)
+    return {km:proxOleo, oQue:"oleo_sem_filtro", proxOleo:proxOleo, proxFiltro:null,
+      texto:"Próxima troca de óleo em "+fmt(proxOleo)+" km · falta o KM do filtro para saber se é só óleo ou óleo e filtro"};
+  if(proxFiltro!=null)
+    return {km:proxFiltro, oQue:"filtro_sem_oleo", proxOleo:null, proxFiltro:proxFiltro,
+      texto:"Próxima troca de filtro em "+fmt(proxFiltro)+" km · falta o KM do óleo para saber se é só filtro ou óleo e filtro"};
+  return {km:null, oQue:null, proxOleo:null, proxFiltro:null,
+    texto:"Informe a última troca para calcular a próxima"};
+}
+function linhaProximaTroca(v){
+  const p=proximaTroca(v);
+  if(p.km==null) return "";
+  return `<div class="linha" style="font-weight:700">🔧 ${esc(p.texto)}</div>`;
 }
 
 /* ===== Servico manual -> ultima troca de oleo/filtro =====
@@ -450,7 +486,11 @@ function textoAtencao(v){
   const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
   const ordem={bad:0,warn2:1,warn:2,mut:3,ok:4};
   const pior=[["Óleo",a],["Filtro",b]].sort((x,y)=>ordem[x[1].classe]-ordem[y[1].classe])[0];
-  if(pior[1].classe==="bad") return {cor:"var(--bad)", fundo:"#F0443822", texto:"Trocar "+pior[0].toLowerCase()+" agora"};
+  if(pior[1].classe==="bad"){
+    const prox=proximaTroca(v);
+    const oQue=prox.oQue==="oleo_filtro"?"óleo e filtro":prox.oQue==="so_oleo"?"só óleo":pior[0].toLowerCase();
+    return {cor:"var(--bad)", fundo:"#F0443822", texto:"Trocar "+oQue+" agora"};
+  }
   if(pior[1].classe==="warn2"||pior[1].classe==="warn") return {cor:"var(--warn2)", fundo:"#DC680322", texto:pior[0]+" "+pior[1].texto.replace(/^[^:]*: /,"")};
   if(v.status_dia==="Conferir") return {cor:"var(--bad)", fundo:"#F0443822", texto:"Conferir o KM"};
   const pend=pendenciaKm(v);
@@ -493,13 +533,18 @@ function desenhar(){
   const cartaoAtencao=v=>{
     const t=textoAtencao(v);
     const pend=pendenciaKm(v);
+    const aO=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), aF=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
+    const trocaPerto=["bad","warn","warn2"].includes(aO.classe)||["bad","warn","warn2"].includes(aF.classe);
+    const prox=proximaTroca(v);
+    const btnConfirmar=(trocaPerto&&prox.km!=null)
+      ? `<button class="sec" style="margin-top:8px;padding:9px 10px;font-size:13px" onclick="event.stopPropagation();confirmarTroca('${esc(v.prefixo)}')">Confirmar troca</button>` : "";
     const motivoExtra=(pend && pend.motivo!==t.texto && pend.motivo!=="Sem data de atualização")
       ? `<div class="sub" style="margin:2px 0 0">${esc(pend.motivo)}</div>` : "";
     return `<article class="hcard" onclick="abrirFicha('${esc(v.prefixo)}')" title="Toque para abrir a ficha">
       <span class="hic" style="background:${t.fundo};color:${t.cor}">⚠️</span>
       <div class="pre">${esc(v.prefixo)}</div><div class="sub">${esc(v.tipo)} · ${esc(v.placa)}</div>
       <div class="st" style="color:${t.cor}">${t.texto}</div>${motivoExtra}
-      <div class="km num">${fmt(v.km_atual)} km</div>${pend&&pend.motivo==="Sem data de atualização"?"":linhaDataKm(v)}</article>`;
+      <div class="km num">${fmt(v.km_atual)} km</div>${pend&&pend.motivo==="Sem data de atualização"?"":linhaDataKm(v)}${btnConfirmar}</article>`;
   };
   const cartaoLista=v=>{
       const oleo=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo);
@@ -511,7 +556,9 @@ function desenhar(){
         ${v.motivo?`<div class="linha" style="color:#F97066;font-weight:700">⚠️ ${v.motivo}</div>`:""}
         <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
         <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span></div>
+        ${linhaProximaTroca(v)}
         <details onclick="event.stopPropagation()"><summary>Editar / registrar troca</summary>
+          <label>Prefixo</label><input type="text" id="prefixo-${v.prefixo}" value="${esc(v.prefixo)}">
           <label>Tipo</label><select id="tipo-${v.prefixo}">
             ${["XT660","Africa Twin","Falcon","VTR"].map(t=>`<option ${v.tipo===t?"selected":""}>${t}</option>`).join("")}
           </select>
@@ -536,9 +583,22 @@ function desenhar(){
     (!visiveis.length && total?'<p class="aviso">Nenhum veículo neste filtro/busca.</p>':"");
 }
 function num(id){ const x=document.getElementById(id).value.trim(); return x===""?null:parseInt(x,10); }
+function normalizarPrefixoDigitado(x){
+  return String(x||"").trim().toUpperCase().replace(/\s+/g," ");
+}
 function salvarEdicao(prefixo,pre){
   pre=pre||"";
   const v=frota.find(x=>x.prefixo===prefixo);
+  if(!v) return;
+  // Prefixo editavel (ex.: corrigir numero errado sem perder KM,
+  // servicos nem etiqueta). Vazio ou repetido nao grava nada.
+  const campoPrefixo=document.getElementById(pre+"prefixo-"+prefixo);
+  const novoPrefixo=campoPrefixo?normalizarPrefixoDigitado(campoPrefixo.value):prefixo;
+  if(!novoPrefixo){ alert("O prefixo ficou em branco. Nada foi gravado."); return; }
+  if(frota.some(x=>x!==v && normalizarPrefixoDigitado(x.prefixo)===novoPrefixo)){
+    alert("Já existe outro veículo com o prefixo "+novoPrefixo+". Nada foi gravado, para não repetir nem misturar os dados.");
+    return;
+  }
   const novoKm=num(pre+"km-"+prefixo);
   if(v.km_atual!=null && novoKm!=null && novoKm<v.km_atual){
     if(!confirm("ERRO: o KM novo ("+fmt(novoKm)+") é menor que o anterior ("+fmt(v.km_atual)+"). Isso costuma ser erro de digitação. Gravar mesmo assim?")) return;
@@ -568,7 +628,11 @@ function salvarEdicao(prefixo,pre){
   // So vira "Atualizado manual" se ele mesmo digitou o KM atual.
   // KM preenchido pela ultima troca mantem "Falta atualizar".
   if(novoKm!=null && v.status_dia==="Falta atualizar") v.status_dia="Atualizado manual";
-  salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
+  const prefixoMudou=novoPrefixo!==prefixo;
+  v.prefixo=novoPrefixo;
+  if(fichaPrefixo===prefixo) fichaPrefixo=novoPrefixo;
+  salvar(); desenhar(); if(fichaPrefixo===novoPrefixo) desenharFicha();
+  if(prefixoMudou) alert("Prefixo corrigido para "+novoPrefixo+". KM, serviços e etiqueta continuam os mesmos.");
   if(subiu) alert("KM atual ajustado para "+fmt(v.km_atual)+" km, o KM da última troca, pois não havia KM maior cadastrado.");
 }
 function troquei(prefixo,campo){
@@ -587,8 +651,50 @@ function troquei(prefixo,campo){
     km:km, data:hojeISO(), oficina:(oficina||"").trim()});
   v[campo==="ultimo_oleo_km"?"ultimo_oleo_origem":"ultimo_filtro_origem"]=regTroca.id;
   salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
+  alert("Troca de "+nome+" registrada em "+fmt(km)+" km. "+proximaTroca(v).texto+".");
 }
 
+
+/* Confirmar a troca calculada (pedido de 22/12/2026): o painel mostra
+   a proxima troca ja calculada com botao "Confirmar troca". Ao tocar,
+   abre o KM ja preenchido (editavel, pode ter trocado um pouco antes
+   ou depois) e o que foi trocado conforme o calculo (editavel).
+   Confirmando: registra na linha do tempo, atualiza a ultima troca e
+   ja calcula a proxima da alternancia. Se NAO confirmar (cancelar em
+   qualquer pergunta), nada muda: fica sem registrar, alerta continua.
+   O painel nunca marca troca sozinho so porque chegou no KM. */
+function confirmarTroca(prefixo){
+  const v=frota.find(x=>x.prefixo===prefixo); if(!v) return;
+  const prox=proximaTroca(v);
+  if(prox.km==null){ alert("Informe a última troca de óleo/filtro primeiro, para o painel calcular a próxima."); return; }
+  const kmSugerido=numeroKm(v.km_atual)!=null?numeroKm(v.km_atual):prox.km;
+  const respKm=prompt(prox.texto+".\nKM em que a troca foi feita? Corrija se trocou um pouco antes ou depois.", kmSugerido);
+  if(respKm===null) return; // nao confirmou: nada muda
+  const km=parseInt(String(respKm).replace(/\D/g,""),10);
+  if(!km){ alert("KM inválido, nada foi gravado."); return; }
+  const padrao=prox.oQue==="oleo_filtro"?"2":prox.oQue==="filtro_sem_oleo"?"3":"1";
+  const respOQue=prompt("O que foi trocado?\n1 = só óleo\n2 = óleo e filtro\n3 = só filtro", padrao);
+  if(respOQue===null) return; // nao confirmou: nada muda
+  const escolha=String(respOQue).trim();
+  if(!["1","2","3"].includes(escolha)){ alert("Escolha 1, 2 ou 3. Nada foi gravado."); return; }
+  const fazOleo=escolha==="1"||escolha==="2", fazFiltro=escolha==="2"||escolha==="3";
+  const ultimoMaior=Math.max(fazOleo?(numeroKm(v.ultimo_oleo_km)||0):0,
+                             fazFiltro?(numeroKm(v.ultimo_filtro_km)||0):0);
+  if(km<ultimoMaior){
+    alert("ERRO: o KM da troca ("+fmt(km)+") é menor que a última troca já registrada ("+fmt(ultimoMaior)+"). Nada foi gravado.");
+    return;
+  }
+  const oficina=prompt("Oficina da troca? Pode deixar em branco ou cancelar se não quiser escrever.","");
+  const texto=fazOleo&&fazFiltro?"Troca de óleo e filtro":fazOleo?"Troca de óleo":"Troca de filtro";
+  const reg=adicionarRegistro(v,{tipo:fazOleo&&fazFiltro?"servico":fazOleo?"oleo":"filtro",
+    texto:texto, km:km, data:hojeISO(), oficina:(oficina||"").trim()});
+  if(fazOleo){ v.ultimo_oleo_km=km; v.ultimo_oleo_origem=reg.id; }
+  if(fazFiltro){ v.ultimo_filtro_km=km; v.ultimo_filtro_origem=reg.id; }
+  garantirKmAtualMinimo(v,hojeISO());
+  if(numeroKm(v.km_atual)===km) v.km_data=hojeISO();
+  salvar(); desenhar(); if(fichaPrefixo===prefixo) desenharFicha();
+  alert(texto+" registrada em "+fmt(km)+" km. "+proximaTroca(v).texto+".");
+}
 
 /* ===== Ficha do veículo: cartão de abastecimento, serviços e linha do tempo ===== */
 let fichaPrefixo=null;
@@ -618,13 +724,17 @@ function desenharFicha(){
     <div class="placa">${esc(v.placa)} · ${esc(v.tipo)} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${esc(v.etiqueta||"Operacional")}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+esc(v.cautelado_nome):""}</span></div></div>
     <div><div class="km">${fmt(v.km_atual)} km</div>${linhaDataKm(v)}<div class="status">${esc(v.status_dia||"")}</div></div></div>
     ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${esc(v.motivo)}</div>`:""}
-    <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_oleo_km)} km${v.ultimo_oleo_km!=null?" · próxima: "+fmt(v.ultimo_oleo_km+PARAMS[v.tipo].oleo)+" km":""}</span></div>
-    <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_filtro_km)} km${v.ultimo_filtro_km!=null?" · próxima: "+fmt(v.ultimo_filtro_km+PARAMS[v.tipo].filtro)+" km":""}</span></div>
+    <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_oleo_km)} km (a cada ${fmt(PARAMS[v.tipo].oleo)} km)</span></div>
+    <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_filtro_km)} km (a cada ${fmt(PARAMS[v.tipo].filtro)} km)</span></div>
+    ${linhaProximaTroca(v)}
+    ${proximaTroca(v).km!=null?`<button onclick="confirmarTroca('${esc(v.prefixo)}')">Confirmar troca</button>
+    <p class="aviso">Só registra quando você confirmar. Se não confirmar, fica sem registrar e o alerta continua.</p>`:""}
     <div class="dois">
       <button class="sec" onclick="troquei('${esc(v.prefixo)}','ultimo_oleo_km')">Troquei óleo hoje</button>
       <button class="sec" onclick="troquei('${esc(v.prefixo)}','ultimo_filtro_km')">Troquei filtro hoje</button>
     </div>
     <details style="margin-top:14px"><summary>Editar veículo / registrar troca</summary>
+      <label>Prefixo</label><input type="text" id="ficha-prefixo-${esc(v.prefixo)}" value="${esc(v.prefixo)}">
       <label>Tipo</label><select id="ficha-tipo-${esc(v.prefixo)}">
         ${["XT660","Africa Twin","Falcon","VTR"].map(t=>`<option ${v.tipo===t?"selected":""}>${t}</option>`).join("")}
       </select>
@@ -722,6 +832,7 @@ function registrarServico(){
   // Servico de troca com o mesmo KM atual confirma a leitura naquela data.
   if((det.oleo||det.filtro) && km!=null && numeroKm(v.km_atual)===km && dataValidaISO(reg.data) &&
      (!dataValidaISO(v.km_data) || reg.data>v.km_data)) v.km_data=reg.data;
+  if(det.oleo||det.filtro) avisos.push(proximaTroca(v).texto+".");
   salvar(); desenhar(); desenharFicha();
   alert("Serviço registrado na linha do tempo."+(avisos.length?"\n"+avisos.join("\n"):""));
 }
@@ -877,14 +988,59 @@ function lerCauteladas(texto){
   }
   return achadas;
 }
-function aplicarCauteladas(base, cauteladas){
-  if(!Object.keys(cauteladas).length) return base;
+/* Mesma placa, prefixo diferente: e o MESMO veiculo (ex.: prefixo
+   corrigido no documento). A placa manda: atualiza o prefixo em vez
+   de criar duplicado ou perder o KM. Sem placa igual, nada muda. */
+function normalizarPlaca(x){ return String(x||"").toUpperCase().replace(/[^A-Z0-9]/g,""); }
+function lerPlacasDoTexto(texto){
+  const placas={};
+  const reVeiculo=/\b(VTRA|VTR|MR)\s*-?\s*(\d{3,4})\b/gi;
+  const rePlaca=/\b([A-Z]{3})[\s-]?(\d[A-Z0-9]\d{2}|\d{4})\b/;
+  for(const linhaBruta of String(texto||"").split(/\r?\n/)){
+    const linha=linhaBruta.replace(/\s+/g," ").trim();
+    if(!linha) continue;
+    const achados=[]; let m; reVeiculo.lastIndex=0;
+    while((m=reVeiculo.exec(linha))!==null) achados.push(m);
+    achados.forEach((mm,idx)=>{
+      const fim=idx+1<achados.length?achados[idx+1].index:linha.length;
+      const mp=rePlaca.exec(linha.slice(mm.index,fim).toUpperCase());
+      if(!mp) return;
+      const prefixo=(mm[1].toUpperCase()==="MR"?"MR":"VTRA")+" "+mm[2];
+      placas[prefixo]=normalizarPlaca(mp[1]+mp[2]);
+    });
+  }
+  return placas;
+}
+/* pdfPrefixo -> prefixo atual, so quando a placa bate com um veiculo
+   existente de prefixo diferente e o prefixo do PDF nao e de outro
+   veiculo com placa diferente. */
+function aliasPrefixoPorPlaca(base, placasPorPrefixo){
+  const alias={};
+  if(!placasPorPrefixo) return alias;
+  for(const pdfPrefixo of Object.keys(placasPorPrefixo)){
+    const placa=normalizarPlaca(placasPorPrefixo[pdfPrefixo]);
+    if(!placa) continue;
+    const mesmoPrefixo=base.find(v=>v.prefixo===pdfPrefixo);
+    if(mesmoPrefixo && normalizarPlaca(mesmoPrefixo.placa)!==placa) continue; // conflito: nao mistura
+    const dono=base.find(v=>normalizarPlaca(v.placa)===placa);
+    if(dono && dono.prefixo!==pdfPrefixo) alias[pdfPrefixo]=dono.prefixo;
+  }
+  return alias;
+}
+function aplicarCauteladas(base, cauteladas, placasPorPrefixo){
+  const alias=aliasPrefixoPorPlaca(base, placasPorPrefixo);
+  const efetivas={};
+  for(const k of Object.keys(cauteladas)) efetivas[alias[k]||k]=cauteladas[k];
+  const renomear={};
+  for(const k of Object.keys(alias)) renomear[alias[k]]=k;
+  cauteladas=efetivas;
   return base.map(v=>{
     const item=JSON.parse(JSON.stringify(v));
-    if(Object.prototype.hasOwnProperty.call(cauteladas,item.prefixo)){
+    if(renomear[item.prefixo]) item.prefixo=renomear[item.prefixo];
+    if(Object.prototype.hasOwnProperty.call(cauteladas,v.prefixo)){
       if(item.etiqueta==="ADM"||item.etiqueta==="Cautelada/ADM") item.etiqueta="Cautelada/ADM";
       else if(!item.etiqueta_manual) item.etiqueta="Cautelada";
-      if(!item.etiqueta_manual||item.etiqueta==="Cautelada/ADM") item.cautelado_nome=cauteladas[item.prefixo]||item.cautelado_nome||"";
+      if(!item.etiqueta_manual||item.etiqueta==="Cautelada/ADM") item.cautelado_nome=cauteladas[v.prefixo]||item.cautelado_nome||"";
     }else if(item.etiqueta_manual){
       return item;
     }else if(item.etiqueta==="Cautelada/ADM"){
@@ -895,10 +1051,16 @@ function aplicarCauteladas(base, cauteladas){
     return item;
   });
 }
-function aplicar(base, registros, dataDoc){
+function aplicar(base, registros, dataDoc, placasPorPrefixo){
+  const alias=aliasPrefixoPorPlaca(base, placasPorPrefixo);
+  const renomear={};
+  for(const k of Object.keys(alias)) renomear[alias[k]]=k;
   return base.map(v=>{
     const item=JSON.parse(JSON.stringify(v));
-    const turnos=registros[v.prefixo]||{};
+    // Prefixo novo com a mesma placa: mesmo veiculo, prefixo atualizado.
+    if(renomear[v.prefixo]) item.prefixo=renomear[v.prefixo];
+    const turnos=Object.assign({}, registros[v.prefixo]||{},
+      renomear[v.prefixo]?(registros[renomear[v.prefixo]]||{}):{});
     const escolhido=turnos.B?"B":(turnos.A?"A":null);
     if(!escolhido){ item.status_dia="Falta atualizar"; garantirKmAtualMinimo(item); return item; }
     const r=turnos[escolhido];
@@ -1137,10 +1299,22 @@ function importarBase(input){
    troca, cartao, historico, etiqueta/nome manuais) nunca e apagado
    pela importacao. */
 function mesclarImportacao(atual, nova){
-  const porPrefixo={}; atual.forEach(v=>porPrefixo[v.prefixo]=v);
-  return nova.map(nv=>{
+  const porPrefixo={}, porPlaca={};
+  atual.forEach(v=>{ porPrefixo[v.prefixo]=v;
+    const pl=normalizarPlaca(v.placa); if(pl && !porPlaca[pl]) porPlaca[pl]=v; });
+  const prefixosVistos={}, placasVistas={};
+  return nova.filter(nv=>{
+    // Mesma placa ou mesmo prefixo repetido na lista nova: entra uma vez so.
+    const pl=normalizarPlaca(nv.placa);
+    if(prefixosVistos[nv.prefixo] || (pl && placasVistas[pl])) return false;
+    prefixosVistos[nv.prefixo]=true; if(pl) placasVistas[pl]=true;
+    return true;
+  }).map(nv=>{
     const item=JSON.parse(JSON.stringify(nv));
-    const antes=porPrefixo[item.prefixo];
+    // Prefixo novo com a mesma placa de veiculo existente: mesmo
+    // veiculo, herda KM/trocas/cartao/servicos e fica o prefixo novo.
+    const antes=porPrefixo[item.prefixo] ||
+      (normalizarPlaca(item.placa)?porPlaca[normalizarPlaca(item.placa)]:null);
     if(!antes){ garantirKmAtualMinimo(item); return item; }
     if(item.km_atual==null && antes.km_atual!=null) item.km_atual=antes.km_atual;
     // KM menor que o conhecido nunca sobrescreve (erro de leitura/digitacao).
@@ -1265,7 +1439,8 @@ if(typeof document!=="undefined"){
       recado.textContent=achados
         ? "PDF lido. Achei "+achados+" unidade(s). Confira abaixo antes de gravar."
         : "PDF lido, mas não achei nenhuma unidade. Pode ser PDF escaneado como foto ou formato diferente. Manda esse PDF aqui na conversa que eu confiro.";
-      mostrarPrevia(aplicarCauteladas(aplicar(frota, registros, dataDoc), lerCauteladas(texto)), null, dataDoc);
+      const placasPdf=lerPlacasDoTexto(texto);
+      mostrarPrevia(aplicarCauteladas(aplicar(frota, registros, dataDoc, placasPdf), lerCauteladas(texto), placasPdf), null, dataDoc);
     }catch(err){
       recado.textContent="Não consegui ler esse PDF: "+err.message+" Se abrir dentro do aplicativo e travar, baixe o painel e abra no Chrome.";
     }
