@@ -92,6 +92,8 @@
   .registro{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--sky);border-radius:14px;padding:11px 13px;margin:8px 0}
   .registro .quando{color:var(--mut);font-size:13px}
   .registro .texto{font-size:15px;margin-top:4px;white-space:pre-wrap;overflow-wrap:break-word}
+  .registro.conferir{border-left:5px solid #FDB022;background:#2a2105}
+  .registro .motivoConferir{color:#FDB022;font-size:13px;font-weight:700;margin-top:5px}
   .nav{position:fixed;left:0;right:0;bottom:0;background:#0E1626;border-top:1px solid #1B2740;padding:10px 28px calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;z-index:25}
   .navitem{display:grid;justify-items:center;gap:3px;color:#667085;font-size:11.5px;font-weight:600;width:70px;background:none;border:0;margin:0;padding:4px 0;cursor:pointer}
   .navitem.on{color:var(--sky)}
@@ -487,13 +489,19 @@ function numeroKm(x){
   const n=parseInt(digitos,10);
   return isFinite(n)?n:null;
 }
+function registroDuvidoso(r){ return !!(r && r.conferir && r.confiavel===false); }
 function candidatoTrocaHistorico(v,campo){
+  // Ultima troca = maior KM confiavel (ordem de KM, nao de data).
+  // Servico com destaque Conferir e KM duvidoso (ex.: 185.218 da
+  // 2121) nunca vira ultima troca. Servico confirmado por Cristiano
+  // sem data (oficio 424/2026 da 2584) conta pelo KM.
   const regs=(v.historico||[])
     .map(r=>({reg:r, km:numeroKm(r.km)}))
-    .filter(x=>x.km!=null &&
+    .filter(x=>x.km!=null && !registroDuvidoso(x.reg) &&
       marcacaoTrocaRegistro(x.reg)[campo]);
-  regs.sort((a,b)=>String(b.reg.data||"").localeCompare(String(a.reg.data||"")) ||
-    String(b.reg.criado||"").localeCompare(String(a.reg.criado||"")) || (b.km-a.km));
+  regs.sort((a,b)=>(b.km-a.km) ||
+    String(b.reg.data||"").localeCompare(String(a.reg.data||"")) ||
+    String(b.reg.criado||"").localeCompare(String(a.reg.criado||"")));
   return regs.length?{id:regs[0].reg.id||null, km:regs[0].km, data:regs[0].reg.data||""}:null;
 }
 /* Varre os servicos ja cadastrados e preenche a ultima troca a partir
@@ -550,7 +558,7 @@ function dataValidaISO(x){ return normalizarDataISO(x); }
 function dataTrocaHistorico(v,km){
   let melhor=null;
   for(const r of (v.historico||[])){
-    if(numeroKm(r.km)!==km) continue;
+    if(numeroKm(r.km)!==km || registroDuvidoso(r)) continue;
     const det=marcacaoTrocaRegistro(r);
     if(!(det.oleo||det.filtro)) continue;
     const d=dataValidaISO(r.data);
@@ -568,6 +576,7 @@ function dataTrocaHistorico(v,km){
 function dataUltimaTrocaServico(v){
   let melhor=null;
   for(const r of (v.historico||[])){
+    if(registroDuvidoso(r)) continue;
     const det=marcacaoTrocaRegistro(r);
     if(!(det.oleo||det.filtro)) continue;
     const d=dataValidaISO(r.data);
@@ -1009,11 +1018,13 @@ function desenharFicha(){
     <p class="aviso">Marque Óleo e/ou Filtro se este serviço for troca: a última troca e a próxima passam a contar deste KM e desta data. Sem marcar nada, é serviço comum e não mexe na troca nem na data de atualização.</p>
     <button onclick="registrarServico()">Salvar serviço na linha do tempo</button>
     <h2 style="font-size:17px;margin:18px 0 4px">Linha do tempo</h2>
+    ${hist.some(r=>r.conferir)?`<p style="color:#FDB022;font-weight:700">⚠️ ${hist.filter(r=>r.conferir).length} serviço(s) para conferir nesta moto, destacados abaixo.</p>`:""}
     <button class="sec" onclick="exportarVeiculo()">Exportar este veículo (CSV com serviços)</button>
     ${hist.length ? hist.map(r=>`
-      <div class="registro"><div class="topo"><div class="quando">${esc(fmtData(r.data))}${r.km!=null?" · "+fmt(r.km)+" km":""}${r.oficina?" · "+esc(r.oficina):""}</div>
+      <div class="registro${r.conferir?" conferir":""}"><div class="topo"><div class="quando">${r.data?esc(fmtData(r.data)):"sem data"}${r.km!=null?" · "+fmt(r.km)+" km":""}${r.oficina?" · "+esc(r.oficina):""}${r.autorizacao?" · ofício "+esc(r.autorizacao):""}</div>
       <button class="lixo" title="Apagar registro" aria-label="Apagar registro" onclick="excluirRegistro('${esc(r.id||"")}')">🗑️</button></div>
-      <div class="texto">${rotuloTrocaRegistro(r)?`<span class="tag ok">${esc(rotuloTrocaRegistro(r))}</span> `:""}${esc(r.texto)}</div></div>`).join("")
+      <div class="texto">${r.conferir?`<span class="tag warn">⚠️ Conferir</span> `:""}${rotuloTrocaRegistro(r)?`<span class="tag ok">${esc(rotuloTrocaRegistro(r))}</span> `:""}${esc(r.texto)}</div>
+      ${r.conferir&&r.motivo_conferir?`<div class="motivoConferir">${esc(r.motivo_conferir)}</div>`:""}</div>`).join("")
       : '<p class="aviso">Nenhum serviço registrado ainda. Trocas de óleo e filtro salvas pelos botões entram aqui sozinhas.</p>'}
   `;
 }
@@ -1030,9 +1041,10 @@ function exportarVeiculo(){
     ["ultima_troca_oleo_km",v.ultimo_oleo_km??""],
     ["ultima_troca_filtro_km",v.ultimo_filtro_km??""],
     ["cartao_abastecimento",v.cartao_abastecimento||""],
-    [],["data","km","servico","troca","oficina"],
+    [],["data","km","servico","troca","oficina","conferir","motivo"],
     ...hist.map(r=>[fmtData(r.data),r.km??"",r.texto||"",
-      rotuloTrocaRegistro(r).toLowerCase().replace(/ /g,"_"),r.oficina||""])
+      rotuloTrocaRegistro(r).toLowerCase().replace(/ /g,"_"),r.oficina||"",
+      r.conferir?"sim":"",r.motivo_conferir||""])
   ];
   const csv="\ufeff"+linhas.map(l=>l.map(csvCel).join(";")).join("\r\n");
   const nome="veiculo-"+String(v.prefixo).replace(/[^A-Za-z0-9]+/g,"")+".csv";
@@ -1669,24 +1681,26 @@ function prepararImportacaoServicos(dados, apagarManuais){
     porPrefixo[normalizarPrefixoServico(v.prefixo)]=v;
     const pl=normalizarPlaca(v.placa); if(pl && !porPlaca[pl]) porPlaca[pl]=v;
   }
-  const existentes=new Set(), idsExistentes=new Set();
+  const existentes=new Map(), idsExistentes=new Map();
   for(const v of frota) for(const r of (v.historico||[])){
     // Apagando os manuais nesta importacao, eles nao contam para
     // barrar o servico do oficio: a versao do oficio entra e a
     // manual sai, sem perder o servico nem duplicar.
     if(apagarManuais && registroManual(r)) continue;
-    existentes.add(chaveRegistroExistente(v.prefixo,r));
+    existentes.set(chaveRegistroExistente(v.prefixo,r),{veiculo:v,registro:r});
     // Registro manual igual, sem numero de autorizacao, tambem conta.
-    existentes.add(chaveRegistroExistente(v.prefixo,Object.assign({},r,{autorizacao:""})));
-    if(r.id) idsExistentes.add(r.id);
+    existentes.set(chaveRegistroExistente(v.prefixo,Object.assign({},r,{autorizacao:""})),{veiculo:v,registro:r});
+    if(r.id) idsExistentes.set(r.id,{veiculo:v,registro:r});
   }
-  const novos=[], jaTem=[], semVeiculo=[], invalidos=[], divergencias=[];
+  const novos=[], jaTem=[], atualizacoes=[], semVeiculo=[], invalidos=[], divergencias=[];
   const vistosNoArquivo=new Set();
   for(const s of lista){
     const prefixo=normalizarPrefixoServico(s.prefixo);
-    const data=dataValidaISO(s.data);
+    // Data vazia e aceita (oficio 424/2026 sem data conhecida):
+    // entra como "sem data", nunca com data inventada.
+    const data=dataValidaISO(s.data)||"";
     const texto=String(s.servico||s.texto||"").trim();
-    if(!prefixo || !data || !texto){ invalidos.push(s); continue; }
+    if(!prefixo || !texto){ invalidos.push(s); continue; }
     const veiculo=porPrefixo[prefixo] ||
       (normalizarPlaca(s.placa)?porPlaca[normalizarPlaca(s.placa)]:null);
     if(!veiculo){ semVeiculo.push(s); continue; }
@@ -1701,15 +1715,23 @@ function prepararImportacaoServicos(dados, apagarManuais){
       {data:data, km:s.km, texto:texto, autorizacao:s.autorizacao});
     const chavePainelSemAut=chaveRegistroExistente(veiculo.prefixo,
       {data:data, km:s.km, texto:texto, autorizacao:""});
-    if(vistosNoArquivo.has(chave) || existentes.has(chavePainel) ||
-       existentes.has(chavePainelSemAut) || idsExistentes.has(idServicoImportado(s))){
-      jaTem.push(s); continue;
+    const jaExiste=existentes.get(chavePainel)||existentes.get(chavePainelSemAut)||
+      idsExistentes.get(idServicoImportado(s));
+    if(vistosNoArquivo.has(chave) || jaExiste){
+      // Ja esta no painel: nao duplica. Mas se o arquivo traz o
+      // destaque Conferir e o registro ainda nao tem, atualiza so
+      // o destaque/motivo dele.
+      if(jaExiste && s.conferir && (!jaExiste.registro.conferir ||
+         jaExiste.registro.motivo_conferir!==String(s.motivo_conferir||"")))
+        atualizacoes.push({servico:s, veiculo:jaExiste.veiculo, registro:jaExiste.registro});
+      else jaTem.push(s);
+      continue;
     }
     vistosNoArquivo.add(chave);
     novos.push({servico:s, veiculo:veiculo, data:data, texto:texto});
   }
   const manuais=manuaisPorVeiculo();
-  return {total:lista.length, novos:novos, jaTem:jaTem,
+  return {total:lista.length, novos:novos, jaTem:jaTem, atualizacoes:atualizacoes,
     semVeiculo:semVeiculo, invalidos:invalidos, divergencias:divergencias,
     apagarManuais:!!apagarManuais, manuaisTotal:manuais.total,
     manuaisMapa:manuais.mapa, dados:dados};
@@ -1745,7 +1767,9 @@ function mostrarPreviaServicos(prep){
   const trocas=prep.novos.filter(n=>n.servico.oleo||n.servico.filtro);
   const soOleo=trocas.filter(n=>n.servico.oleo&&!n.servico.filtro).length;
   const oleoFiltro=trocas.filter(n=>n.servico.oleo&&n.servico.filtro).length;
-  const datas=prep.novos.map(n=>n.data).sort();
+  const datas=prep.novos.map(n=>n.data).filter(Boolean).sort();
+  const conferirNovos=prep.novos.filter(n=>n.servico.conferir).length;
+  const semData=prep.novos.filter(n=>!n.data).length;
   for(const [v,manuais] of prep.manuaisMapa){
     if(!porMoto[v.prefixo]) porMoto[v.prefixo]={novos:0, trocas:0};
     porMoto[v.prefixo].manuais=manuais.length;
@@ -1761,8 +1785,9 @@ function mostrarPreviaServicos(prep){
     `<p>Trocas de óleo/filtro entre os novos: <b>${trocas.length}</b> (${soOleo} só óleo, ${oleoFiltro} óleo e filtro). `+
     `Serviço comum entra só na linha do tempo e não mexe na troca.</p>`+
     (prep.jaTem.length?`<p style="font-weight:700">♻️ ${prep.jaTem.length} serviço(s) já estão no painel e não serão duplicados.</p>`:"")+
+    ((conferirNovos+prep.atualizacoes.length)?`<p style="color:#FDB022;font-weight:700">⚠️ ${conferirNovos+prep.atualizacoes.length} serviço(s) entram com destaque Conferir para você olhar na linha do tempo${semData?`, ${semData} sem data`:""}. KM duvidoso não vira última troca.</p>`:"")+
     (prep.semVeiculo.length?`<p style="color:#FDB022;font-weight:700">⚠️ ${prep.semVeiculo.length} serviço(s) de veículo que não achei na sua lista: ficam de fora.</p>`:"")+
-    (prep.invalidos.length?`<p style="color:#FDB022;font-weight:700">⚠️ ${prep.invalidos.length} serviço(s) sem prefixo, data ou texto: ficam de fora.</p>`:"")+
+    (prep.invalidos.length?`<p style="color:#FDB022;font-weight:700">⚠️ ${prep.invalidos.length} serviço(s) sem prefixo ou texto: ficam de fora.</p>`:"")+
     (divUnicas.length?`<p style="color:#FDB022;font-weight:700">⚠️ Placa do arquivo diferente da placa no painel em: `+
       divUnicas.map(d=>esc(d.prefixo)+" (arquivo "+esc(d.placaArquivo)+", painel "+esc(d.placaPainel)+")").join("; ")+
       `. Os serviços entram pelo prefixo e a placa do painel não é alterada.</p>`:"")+
@@ -1778,11 +1803,12 @@ function mostrarPreviaServicos(prep){
         `Antes de gravar, o painel guarda uma cópia de segurança: se algo ficar errado, menu Mais &gt; Desfazer última importação volta como estava.</p>`);
   const bc=document.getElementById("btnConfirmarServicos");
   const apagar=prep.apagarManuais?prep.manuaisTotal:0;
-  const podeConfirmar=prep.novos.length>0 || apagar>0;
+  const podeConfirmar=prep.novos.length>0 || apagar>0 || prep.atualizacoes.length>0;
   bc.disabled=!podeConfirmar;
   bc.style.opacity=podeConfirmar?"1":"0.45";
   bc.textContent=!podeConfirmar?"Nada novo para importar":
     "Confirmar: importar "+prep.novos.length+" serviço(s)"+
+    (prep.atualizacoes.length?" e destacar "+prep.atualizacoes.length+" já existente(s)":"")+
     (apagar>0?" e apagar "+apagar+" manual(is)":"");
   const sec=document.getElementById("previaServicos");
   sec.style.display="block"; sec.scrollIntoView({behavior:"smooth"});
@@ -1849,7 +1875,7 @@ async function confirmarImportacaoServicos(){
   // o que ja entrou nao duplica e manual ja apagado nao conta de novo.
   const prep=prepararImportacaoServicos(previaServicos.dados, apagarManuais);
   const totalApagar=apagarManuais?prep.manuaisTotal:0;
-  if(!prep.novos.length && !totalApagar){
+  if(!prep.novos.length && !totalApagar && !prep.atualizacoes.length){
     previaServicos=null;
     document.getElementById("previaServicos").style.display="none";
     alert("Esses serviços já estão no painel. Nada foi duplicado nem apagado.");
@@ -1879,13 +1905,32 @@ async function confirmarImportacaoServicos(){
       troca_oleo:!!s.oleo,
       troca_filtro:!!s.filtro,
       autorizacao:s.autorizacao==null?"":String(s.autorizacao),
+      conferir:!!s.conferir,
+      motivo_conferir:String(s.motivo_conferir||""),
+      confiavel:s.confiavel!==false,
       origem:"oficio",
       criado:new Date().toISOString()
     });
     afetados.add(v);
   }
+  for(const a of prep.atualizacoes){
+    a.registro.conferir=true;
+    a.registro.motivo_conferir=String(a.servico.motivo_conferir||"");
+    a.registro.confiavel=a.servico.confiavel!==false;
+    afetados.add(a.veiculo);
+  }
   for(const v of afetados){
     v.historico=ordenarHistorico(v.historico);
+    // Se a ultima troca vinha de registro que agora e duvidoso,
+    // recalcula pelo maior KM confiavel (ou fica sem, sem inventar).
+    for(const [campo,ultimo,origem] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem"],
+                                        ["filtro","ultimo_filtro_km","ultimo_filtro_origem"]]){
+      const fonte=(v.historico||[]).find(r=>r.id===v[origem]);
+      if(fonte && registroDuvidoso(fonte)){
+        const cand=candidatoTrocaHistorico(v,campo);
+        v[ultimo]=cand?cand.km:null; v[origem]=cand?cand.id:null;
+      }
+    }
     // Troca importada alimenta ultima/proxima troca pelo ciclo que ja
     // existe; so sobe KM, nunca volta atras nem apaga marcacao manual.
     aplicarTrocasDoHistorico(v);
