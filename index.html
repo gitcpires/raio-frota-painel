@@ -1681,7 +1681,7 @@ function prepararImportacaoServicos(dados, apagarManuais){
     porPrefixo[normalizarPrefixoServico(v.prefixo)]=v;
     const pl=normalizarPlaca(v.placa); if(pl && !porPlaca[pl]) porPlaca[pl]=v;
   }
-  const existentes=new Map(), idsExistentes=new Map();
+  const existentes=new Map(), idsExistentes=new Map(), porAutorizacao=new Map();
   for(const v of frota) for(const r of (v.historico||[])){
     // Apagando os manuais nesta importacao, eles nao contam para
     // barrar o servico do oficio: a versao do oficio entra e a
@@ -1691,6 +1691,7 @@ function prepararImportacaoServicos(dados, apagarManuais){
     // Registro manual igual, sem numero de autorizacao, tambem conta.
     existentes.set(chaveRegistroExistente(v.prefixo,Object.assign({},r,{autorizacao:""})),{veiculo:v,registro:r});
     if(r.id) idsExistentes.set(r.id,{veiculo:v,registro:r});
+    if(r.autorizacao) porAutorizacao.set(normalizarPrefixoServico(v.prefixo)+"|"+String(r.autorizacao),{veiculo:v,registro:r});
   }
   const novos=[], jaTem=[], atualizacoes=[], semVeiculo=[], invalidos=[], divergencias=[];
   const vistosNoArquivo=new Set();
@@ -1715,6 +1716,21 @@ function prepararImportacaoServicos(dados, apagarManuais){
       {data:data, km:s.km, texto:texto, autorizacao:s.autorizacao});
     const chavePainelSemAut=chaveRegistroExistente(veiculo.prefixo,
       {data:data, km:s.km, texto:texto, autorizacao:""});
+    // Correcao de oficio ja importado (ex.: 389/2026 da 2584, KM
+    // errado no oficio): o arquivo traz atualiza_autorizacao e o
+    // registro existente e ATUALIZADO no lugar, sem duplicar.
+    if(s.atualiza_autorizacao){
+      const alvo=porAutorizacao.get(normalizarPrefixoServico(veiculo.prefixo)+"|"+String(s.atualiza_autorizacao));
+      if(alvo){
+        const r=alvo.registro;
+        const igual=numeroKm(r.km)===numeroKm(s.km) && dataValidaISO(r.data)===data &&
+          textoChaveServico(r.texto)===textoChaveServico(texto);
+        if(igual) jaTem.push(s);
+        else atualizacoes.push({servico:s, veiculo:alvo.veiculo, registro:r,
+          corrigido:true, data:data, texto:texto});
+        continue;
+      }
+    }
     const jaExiste=existentes.get(chavePainel)||existentes.get(chavePainelSemAut)||
       idsExistentes.get(idServicoImportado(s));
     if(vistosNoArquivo.has(chave) || jaExiste){
@@ -1914,6 +1930,13 @@ async function confirmarImportacaoServicos(){
     afetados.add(v);
   }
   for(const a of prep.atualizacoes){
+    if(a.corrigido){
+      a.registro.texto=a.texto; a.registro.km=numeroKm(a.servico.km);
+      a.registro.data=a.data; a.registro.oficina=String(a.servico.oficina||"").trim();
+      a.registro.troca_oleo=!!a.servico.oleo; a.registro.troca_filtro=!!a.servico.filtro;
+      a.registro.autorizacao=String(a.servico.autorizacao||a.servico.atualiza_autorizacao);
+      a.registro.origem="oficio";
+    }
     a.registro.conferir=true;
     a.registro.motivo_conferir=String(a.servico.motivo_conferir||"");
     a.registro.confiavel=a.servico.confiavel!==false;
@@ -1934,6 +1957,17 @@ async function confirmarImportacaoServicos(){
     // Troca importada alimenta ultima/proxima troca pelo ciclo que ja
     // existe; so sobe KM, nunca volta atras nem apaga marcacao manual.
     aplicarTrocasDoHistorico(v);
+    // Registro corrigido pode baixar o KM da ultima troca: recalcula
+    // pelo historico (campo manual digitado nao e tocado).
+    if(prep.atualizacoes.some(a=>a.corrigido && a.veiculo===v)){
+      for(const [campo,ultimo,origem] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem"],
+                                          ["filtro","ultimo_filtro_km","ultimo_filtro_origem"]]){
+        if(v[origem]==="manual") continue;
+        const cand=candidatoTrocaHistorico(v,campo);
+        v[ultimo]=cand?cand.km:null; v[origem]=cand?cand.id:null;
+      }
+      garantirKmAtualMinimo(v);
+    }
     // Ultima troca cuja fonte era registro manual apagado recalcula
     // pelos oficios que restaram (ou fica sem, como a previa avisou).
     if(apagadosPorVeiculo.has(v))
