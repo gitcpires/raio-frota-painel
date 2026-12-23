@@ -66,9 +66,9 @@
   label{font-size:13px;color:var(--mut);display:block;margin:10px 0 4px}
   .dois{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .dois>*{min-width:0}
-  #previa,#previaCriacao{display:none;background:var(--card);border:1px solid var(--info);border-radius:18px;padding:16px;margin:12px 0}
-  #previa table{width:100%;border-collapse:collapse;font-size:14px} #previa td{padding:7px 4px;border-bottom:1px solid var(--line);overflow-wrap:break-word}
-  #previa,#previaCriacao,.card,.hcard,.registro,.editavel{overflow-wrap:break-word}
+  #previa,#previaCriacao,#previaServicos{display:none;background:var(--card);border:1px solid var(--info);border-radius:18px;padding:16px;margin:12px 0}
+  #previa table,#previaServicos table{width:100%;border-collapse:collapse;font-size:14px} #previa td,#previaServicos td,#previaServicos th{padding:7px 4px;border-bottom:1px solid var(--line);overflow-wrap:break-word;text-align:left}
+  #previa,#previaCriacao,#previaServicos,.card,.hcard,.registro,.editavel{overflow-wrap:break-word}
   .aviso{color:var(--mut);font-size:13px;line-height:1.5}
   .lixo{background:none;color:var(--mut);width:auto;padding:2px 6px;margin:0;font-size:15px;opacity:.55}
   .editavel{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0}
@@ -157,6 +157,13 @@
     <button class="sec" id="btnCancelarCriacao">Cancelar</button>
   </section>
 
+  <section id="previaServicos">
+    <h2 style="margin:0 0 8px;font-size:17px">Confira os serviços antes de gravar</h2>
+    <div id="previaServicosCorpo"></div>
+    <button id="btnConfirmarServicos">Confirmar e importar serviços</button>
+    <button class="sec" id="btnCancelarServicos">Cancelar</button>
+  </section>
+
   <section id="formAdicionar">
     <b>Adicionar veículo na mão</b>
     <label>Prefixo (ex.: MR 9999 ou VTRA 999)</label><input type="text" id="novoPrefixo" placeholder="MR 9999">
@@ -212,6 +219,8 @@ Crie a lista das suas unidades. É uma vez só.<br><br>
     <b>Mais opções</b>
     <p class="aviso" id="contaAtual" style="margin:4px 0 8px"></p>
     <button class="sec" id="btnAdicionar">➕ Adicionar veículo</button>
+    <button class="sec" id="btnImportarServicos">📥 Importar serviços</button>
+    <input type="file" id="arquivoServicos" accept="application/json,.json" style="display:none">
     <button class="sec" id="btnExportar">Exportar planilha (CSV)</button>
     <button class="sec" id="btnDesfazer" style="display:none">↩️ Desfazer última importação</button>
     <button class="perigo" id="btnSair">Sair da conta</button>
@@ -1565,6 +1574,184 @@ function importarBase(input){
     alert('Base importada: '+frota.length+' unidades.');
   }).catch(()=>alert('Nao consegui importar esse arquivo.'));
 }
+/* ===== Importar servicos de arquivo JSON (oficios) =====
+   Caminho aprovado por Cristiano em 23/12/2026 para os 269 servicos
+   certos dos oficios. Regras: previa antes de gravar, copia de
+   seguranca com desfazer, mescla defensiva (nunca apaga KM, etiqueta,
+   cartao, servicos existentes nem marcacao manual) e importar duas
+   vezes nao duplica. Veiculo achado pelo prefixo; se o prefixo nao
+   existir na lista, pela placa (Falcon 7015 no arquivo = 7013 antigo
+   na lista, mesma placa, mesma moto). Servico de troca entra com
+   troca_oleo/troca_filtro marcados e alimenta ultima/proxima troca
+   pelo ciclo existente; servico comum nao mexe em troca. */
+let previaServicos=null;
+function normalizarPrefixoServico(x){
+  return String(x||"").trim().toUpperCase().replace(/[^A-Z0-9]+/g," ").replace(/\s+/g," ").trim()
+    .replace(/^MP /,"MR ").replace(/^MR(\d)/,"MR $1");
+}
+function textoChaveServico(x){
+  return String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .replace(/[^a-z0-9]+/g," ").trim();
+}
+function chaveServicoImportado(s){
+  return [normalizarPrefixoServico(s.prefixo), dataValidaISO(s.data)||String(s.data||""),
+    numeroKm(s.km)==null?"":numeroKm(s.km), textoChaveServico(s.servico||s.texto),
+    String(s.autorizacao==null?"":s.autorizacao)].join("|");
+}
+function chaveRegistroExistente(prefixo,r){
+  return [normalizarPrefixoServico(prefixo), dataValidaISO(r.data)||String(r.data||""),
+    numeroKm(r.km)==null?"":numeroKm(r.km), textoChaveServico(r.texto),
+    String(r.autorizacao==null?"":r.autorizacao)].join("|");
+}
+function idServicoImportado(s){
+  // Id fixo pelo conteudo: importar o mesmo arquivo de novo reconhece
+  // o registro pelo id e nao duplica, mesmo se o texto for editado.
+  const base=chaveServicoImportado(s);
+  let h=0; for(let i=0;i<base.length;i++){ h=((h<<5)-h+base.charCodeAt(i))|0; }
+  return "oficio-"+(h>>>0).toString(36)+"-"+base.length;
+}
+function prepararImportacaoServicos(dados){
+  const lista=Array.isArray(dados)?dados:(dados&&Array.isArray(dados.servicos)?dados.servicos:null);
+  if(!lista) throw new Error("arquivo sem lista de serviços");
+  const porPrefixo={}, porPlaca={};
+  for(const v of frota){
+    porPrefixo[normalizarPrefixoServico(v.prefixo)]=v;
+    const pl=normalizarPlaca(v.placa); if(pl && !porPlaca[pl]) porPlaca[pl]=v;
+  }
+  const existentes=new Set(), idsExistentes=new Set();
+  for(const v of frota) for(const r of (v.historico||[])){
+    existentes.add(chaveRegistroExistente(v.prefixo,r));
+    // Registro manual igual, sem numero de autorizacao, tambem conta.
+    existentes.add(chaveRegistroExistente(v.prefixo,Object.assign({},r,{autorizacao:""})));
+    if(r.id) idsExistentes.add(r.id);
+  }
+  const novos=[], jaTem=[], semVeiculo=[], invalidos=[], divergencias=[];
+  const vistosNoArquivo=new Set();
+  for(const s of lista){
+    const prefixo=normalizarPrefixoServico(s.prefixo);
+    const data=dataValidaISO(s.data);
+    const texto=String(s.servico||s.texto||"").trim();
+    if(!prefixo || !data || !texto){ invalidos.push(s); continue; }
+    const veiculo=porPrefixo[prefixo] ||
+      (normalizarPlaca(s.placa)?porPlaca[normalizarPlaca(s.placa)]:null);
+    if(!veiculo){ semVeiculo.push(s); continue; }
+    if(normalizarPlaca(s.placa) && normalizarPlaca(veiculo.placa) &&
+       normalizarPlaca(s.placa)!==normalizarPlaca(veiculo.placa))
+      divergencias.push({prefixo:veiculo.prefixo, placaArquivo:s.placa, placaPainel:veiculo.placa});
+    const chave=chaveServicoImportado(s);
+    const chaveSemAut=chaveServicoImportado(Object.assign({},s,{autorizacao:""}));
+    // A chave do existente usa o prefixo DO PAINEL: Falcon 7013/7015
+    // precisa comparar com o mesmo prefixo para nao duplicar.
+    const chavePainel=chaveRegistroExistente(veiculo.prefixo,
+      {data:data, km:s.km, texto:texto, autorizacao:s.autorizacao});
+    const chavePainelSemAut=chaveRegistroExistente(veiculo.prefixo,
+      {data:data, km:s.km, texto:texto, autorizacao:""});
+    if(vistosNoArquivo.has(chave) || existentes.has(chavePainel) ||
+       existentes.has(chavePainelSemAut) || idsExistentes.has(idServicoImportado(s))){
+      jaTem.push(s); continue;
+    }
+    vistosNoArquivo.add(chave);
+    novos.push({servico:s, veiculo:veiculo, data:data, texto:texto});
+  }
+  return {total:lista.length, novos:novos, jaTem:jaTem,
+    semVeiculo:semVeiculo, invalidos:invalidos, divergencias:divergencias};
+}
+function mostrarPreviaServicos(prep){
+  previaServicos=prep;
+  const porMoto={};
+  for(const n of prep.novos){
+    const p=n.veiculo.prefixo;
+    if(!porMoto[p]) porMoto[p]={novos:0, trocas:0};
+    porMoto[p].novos++;
+    if(n.servico.oleo||n.servico.filtro) porMoto[p].trocas++;
+  }
+  const trocas=prep.novos.filter(n=>n.servico.oleo||n.servico.filtro);
+  const soOleo=trocas.filter(n=>n.servico.oleo&&!n.servico.filtro).length;
+  const oleoFiltro=trocas.filter(n=>n.servico.oleo&&n.servico.filtro).length;
+  const datas=prep.novos.map(n=>n.data).sort();
+  const linhas=Object.keys(porMoto).sort().map(p=>
+    `<tr><td>${esc(p)}</td><td>${porMoto[p].novos} serviço(s)</td><td>${porMoto[p].trocas} troca(s) óleo/filtro</td></tr>`).join("");
+  const divUnicas=[...new Map(prep.divergencias.map(d=>[d.prefixo,d])).values()];
+  document.getElementById("previaServicosCorpo").innerHTML=
+    `<p style="font-weight:700;font-size:16px">Arquivo com ${prep.total} serviço(s): ${prep.novos.length} novo(s) para importar`+
+    (datas.length?`, de ${fmtData(datas[0])} a ${fmtData(datas[datas.length-1])}`:"")+`.</p>`+
+    `<p>Trocas de óleo/filtro entre os novos: <b>${trocas.length}</b> (${soOleo} só óleo, ${oleoFiltro} óleo e filtro). `+
+    `Serviço comum entra só na linha do tempo e não mexe na troca.</p>`+
+    (prep.jaTem.length?`<p style="font-weight:700">♻️ ${prep.jaTem.length} serviço(s) já estão no painel e não serão duplicados.</p>`:"")+
+    (prep.semVeiculo.length?`<p style="color:#FDB022;font-weight:700">⚠️ ${prep.semVeiculo.length} serviço(s) de veículo que não achei na sua lista: ficam de fora.</p>`:"")+
+    (prep.invalidos.length?`<p style="color:#FDB022;font-weight:700">⚠️ ${prep.invalidos.length} serviço(s) sem prefixo, data ou texto: ficam de fora.</p>`:"")+
+    (divUnicas.length?`<p style="color:#FDB022;font-weight:700">⚠️ Placa do arquivo diferente da placa no painel em: `+
+      divUnicas.map(d=>esc(d.prefixo)+" (arquivo "+esc(d.placaArquivo)+", painel "+esc(d.placaPainel)+")").join("; ")+
+      `. Os serviços entram pelo prefixo e a placa do painel não é alterada.</p>`:"")+
+    (linhas?"<table><tr><th>Veículo</th><th>Novos</th><th>Trocas</th></tr>"+linhas+"</table>":"")+
+    `<p class="aviso">Nada que você já tem é apagado: KM, etiqueta, cartão, serviços e marcações manuais ficam como estão. `+
+    `Antes de gravar, o painel guarda uma cópia de segurança: se algo ficar errado, menu Mais &gt; Desfazer última importação volta como estava.</p>`;
+  const bc=document.getElementById("btnConfirmarServicos");
+  bc.disabled=prep.novos.length===0;
+  bc.style.opacity=prep.novos.length===0?"0.45":"1";
+  bc.textContent=prep.novos.length===0?"Nada novo para importar":
+    "Confirmar e importar "+prep.novos.length+" serviço(s)";
+  const sec=document.getElementById("previaServicos");
+  sec.style.display="block"; sec.scrollIntoView({behavior:"smooth"});
+}
+function importarServicosArquivo(input){
+  const f=input.files&&input.files[0]; input.value="";
+  if(!f) return;
+  if(!frota.length){ alert("Sua lista de veículos está vazia. Crie a lista primeiro, depois importe os serviços."); return; }
+  f.text().then(t=>{
+    let dados; try{ dados=JSON.parse(t); }
+    catch(e){ alert("Não consegui ler esse arquivo. Confira se é o arquivo de serviços (.json) certo."); return; }
+    try{ mostrarPreviaServicos(prepararImportacaoServicos(dados)); }
+    catch(e){ alert("Não consegui ler esse arquivo: "+e.message); }
+  }).catch(()=>alert("Não consegui abrir esse arquivo."));
+}
+async function confirmarImportacaoServicos(){
+  if(!previaServicos || !previaServicos.novos.length) return;
+  // Reconfere contra a frota atual: se algo mudou desde a previa,
+  // o que ja entrou nao duplica.
+  const prep=prepararImportacaoServicos(previaServicos.novos.map(n=>n.servico));
+  if(!prep.novos.length){
+    previaServicos=null;
+    document.getElementById("previaServicos").style.display="none";
+    alert("Esses serviços já estão no painel. Nada foi duplicado.");
+    return;
+  }
+  guardarBackup("antes de importar os serviços dos ofícios");
+  const afetados=new Set();
+  for(const n of prep.novos){
+    const s=n.servico, v=n.veiculo;
+    if(!Array.isArray(v.historico)) v.historico=[];
+    v.historico.push({
+      id:idServicoImportado(s),
+      tipo:"servico",
+      texto:n.texto,
+      km:numeroKm(s.km),
+      data:n.data,
+      oficina:String(s.oficina||"").trim(),
+      troca_oleo:!!s.oleo,
+      troca_filtro:!!s.filtro,
+      autorizacao:s.autorizacao==null?"":String(s.autorizacao),
+      origem:"oficio",
+      criado:new Date().toISOString()
+    });
+    afetados.add(v);
+  }
+  for(const v of afetados){
+    v.historico.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) ||
+      String(b.criado||"").localeCompare(String(a.criado||"")));
+    // Troca importada alimenta ultima/proxima troca pelo ciclo que ja
+    // existe; so sobe KM, nunca volta atras nem apaga marcacao manual.
+    aplicarTrocasDoHistorico(v);
+  }
+  const totalNovos=prep.novos.length;
+  previaServicos=null;
+  document.getElementById("previaServicos").style.display="none";
+  const gravou=await salvar();
+  desenhar(); if(fichaPrefixo) desenharFicha();
+  alert(totalNovos+" serviço(s) importado(s) para a linha do tempo."+
+    (gravou?"":"\n⚠️ Mas a gravação na conta falhou: confira a internet antes de fechar o painel.")+
+    "\nSe algo ficar errado, menu Mais > Desfazer última importação volta como estava.");
+}
 /* Trava final antes de gravar: compara com a frota ATUAL (nao com a foto
    da previa). KM conhecido nunca vira branco, e campo manual (ultima
    troca, cartao, historico, etiqueta/nome manuais) nunca e apagado
@@ -1782,6 +1969,16 @@ if(typeof document!=="undefined"){
   };
   document.getElementById("btnCancelar").onclick=()=>{
     previa=null; document.getElementById("previa").style.display="none";
+  };
+  document.getElementById("btnImportarServicos").onclick=()=>{
+    menuMais.style.display="none";
+    document.getElementById("arquivoServicos").click();
+  };
+  document.getElementById("arquivoServicos").onchange=e=>importarServicosArquivo(e.target);
+  document.getElementById("btnConfirmarServicos").onclick=confirmarImportacaoServicos;
+  document.getElementById("btnCancelarServicos").onclick=()=>{
+    previaServicos=null;
+    document.getElementById("previaServicos").style.display="none";
   };
   document.getElementById("btnDesfazer").onclick=()=>{
     if(!backupImportacao || !backupImportacao.veiculos){ alert("Não há cópia de segurança guardada ainda."); return; }
