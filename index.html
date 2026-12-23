@@ -237,7 +237,7 @@ Crie a lista das suas unidades. É uma vez só.<br><br>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 "use strict";
-const PARAMS = {"XT660":{oleo:3000,filtro:6000},"Africa Twin":{oleo:3000,filtro:6000},"VTR":{oleo:5000,filtro:10000},"Falcon":{oleo:2500,filtro:5000}};
+const PARAMS = {"XT660":{oleo:3000,filtro:6000},"Africa Twin":{oleo:6000,filtro:12000},"VTR":{oleo:5000,filtro:10000},"Falcon":{oleo:2500,filtro:5000}};
 const MARGEM = 500;
 const BASE = [];
 
@@ -331,7 +331,8 @@ function piorClasse(v){
 /* ===== Proxima troca: o ciclo e definido pela troca mais recente =====
    Regra sem excecao (reforcada por Cristiano em 22/12/2026): o
    intervalo do filtro e o dobro do oleo em todos os tipos (Falcon
-   2500/5000, motos 3000/6000, VTR 5000/10000) e as paradas alternam.
+   2500/5000, XT660 3000/6000, Africa Twin 6000/12000,
+   VTR 5000/10000) e as paradas alternam.
    - Ultima troca foi SO OLEO em K: a proxima e OLEO E FILTRO em
      K + intervalo do oleo. Os dois botoes e os dois alertas contam
      para esse mesmo KM, mesmo que o KM antigo do filtro esteja
