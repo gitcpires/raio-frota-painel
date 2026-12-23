@@ -1578,8 +1578,11 @@ function importarBase(input){
    Caminho aprovado por Cristiano em 23/12/2026 para os 269 servicos
    certos dos oficios. Regras: previa antes de gravar, copia de
    seguranca com desfazer, mescla defensiva (nunca apaga KM, etiqueta,
-   cartao, servicos existentes nem marcacao manual) e importar duas
-   vezes nao duplica. Veiculo achado pelo prefixo; se o prefixo nao
+   cartao nem dados do veiculo) e importar duas vezes nao duplica.
+   A pedido dele em 23/12/2026, nesta importacao a previa traz a
+   caixa "Apagar servicos manuais e usar so os dos oficios" marcada
+   (so antes da primeira importacao de oficios; depois vem
+   desmarcada, porque apagar manual e so desta vez). Veiculo achado pelo prefixo; se o prefixo nao
    existir na lista, pela placa (Falcon 7015 no arquivo = 7013 antigo
    na lista, mesma placa, mesma moto). Servico de troca entra com
    troca_oleo/troca_filtro marcados e alimenta ultima/proxima troca
@@ -1610,7 +1613,16 @@ function idServicoImportado(s){
   let h=0; for(let i=0;i<base.length;i++){ h=((h<<5)-h+base.charCodeAt(i))|0; }
   return "oficio-"+(h>>>0).toString(36)+"-"+base.length;
 }
-function prepararImportacaoServicos(dados){
+function registroManual(r){ return !r || r.origem!=="oficio"; }
+function manuaisPorVeiculo(){
+  const mapa=new Map(); let total=0;
+  for(const v of frota){
+    const manuais=(v.historico||[]).filter(registroManual);
+    if(manuais.length){ mapa.set(v,manuais); total+=manuais.length; }
+  }
+  return {mapa:mapa, total:total};
+}
+function prepararImportacaoServicos(dados, apagarManuais){
   const lista=Array.isArray(dados)?dados:(dados&&Array.isArray(dados.servicos)?dados.servicos:null);
   if(!lista) throw new Error("arquivo sem lista de serviços");
   const porPrefixo={}, porPlaca={};
@@ -1620,6 +1632,10 @@ function prepararImportacaoServicos(dados){
   }
   const existentes=new Set(), idsExistentes=new Set();
   for(const v of frota) for(const r of (v.historico||[])){
+    // Apagando os manuais nesta importacao, eles nao contam para
+    // barrar o servico do oficio: a versao do oficio entra e a
+    // manual sai, sem perder o servico nem duplicar.
+    if(apagarManuais && registroManual(r)) continue;
     existentes.add(chaveRegistroExistente(v.prefixo,r));
     // Registro manual igual, sem numero de autorizacao, tambem conta.
     existentes.add(chaveRegistroExistente(v.prefixo,Object.assign({},r,{autorizacao:""})));
@@ -1653,8 +1669,30 @@ function prepararImportacaoServicos(dados){
     vistosNoArquivo.add(chave);
     novos.push({servico:s, veiculo:veiculo, data:data, texto:texto});
   }
+  const manuais=manuaisPorVeiculo();
   return {total:lista.length, novos:novos, jaTem:jaTem,
-    semVeiculo:semVeiculo, invalidos:invalidos, divergencias:divergencias};
+    semVeiculo:semVeiculo, invalidos:invalidos, divergencias:divergencias,
+    apagarManuais:!!apagarManuais, manuaisTotal:manuais.total,
+    manuaisMapa:manuais.mapa, dados:dados};
+}
+/* Se apagar os manuais, alguma moto que TEM ultima troca hoje fica
+   sem nenhuma? Simula: historico sem manuais + trocas novas do
+   arquivo. So avisa quem perde; quem ja nao tinha nao e novidade. */
+function motosQuePerdemUltimaTroca(prep){
+  const perdem=[];
+  for(const v of frota){
+    const tinha=numeroKm(v.ultimo_oleo_km)!=null || numeroKm(v.ultimo_filtro_km)!=null;
+    if(!tinha) continue;
+    const restaTroca=(v.historico||[]).some(r=>!registroManual(r) &&
+      numeroKm(r.km)!=null && (marcacaoTrocaRegistro(r).oleo||marcacaoTrocaRegistro(r).filtro));
+    const entraTroca=prep.novos.some(n=>n.veiculo===v && (n.servico.oleo||n.servico.filtro) &&
+      numeroKm(n.servico.km)!=null);
+    // Ultima troca digitada no campo (origem "manual", sem registro
+    // na linha do tempo) nao e apagada: so sai registro manual.
+    const campoManual=v.ultimo_oleo_origem==="manual" || v.ultimo_filtro_origem==="manual";
+    if(!restaTroca && !entraTroca && !campoManual) perdem.push(v.prefixo);
+  }
+  return perdem;
 }
 function mostrarPreviaServicos(prep){
   previaServicos=prep;
@@ -1669,8 +1707,14 @@ function mostrarPreviaServicos(prep){
   const soOleo=trocas.filter(n=>n.servico.oleo&&!n.servico.filtro).length;
   const oleoFiltro=trocas.filter(n=>n.servico.oleo&&n.servico.filtro).length;
   const datas=prep.novos.map(n=>n.data).sort();
+  for(const [v,manuais] of prep.manuaisMapa){
+    if(!porMoto[v.prefixo]) porMoto[v.prefixo]={novos:0, trocas:0};
+    porMoto[v.prefixo].manuais=manuais.length;
+  }
   const linhas=Object.keys(porMoto).sort().map(p=>
-    `<tr><td>${esc(p)}</td><td>${porMoto[p].novos} serviço(s)</td><td>${porMoto[p].trocas} troca(s) óleo/filtro</td></tr>`).join("");
+    `<tr><td>${esc(p)}</td><td>${porMoto[p].novos} serviço(s)</td><td>${porMoto[p].trocas} troca(s) óleo/filtro</td>`+
+    (prep.apagarManuais?`<td>${porMoto[p].manuais||0} manual(is) a apagar</td>`:"")+`</tr>`).join("");
+  const perdemTroca=prep.apagarManuais?motosQuePerdemUltimaTroca(prep):[];
   const divUnicas=[...new Map(prep.divergencias.map(d=>[d.prefixo,d])).values()];
   document.getElementById("previaServicosCorpo").innerHTML=
     `<p style="font-weight:700;font-size:16px">Arquivo com ${prep.total} serviço(s): ${prep.novos.length} novo(s) para importar`+
@@ -1683,16 +1727,38 @@ function mostrarPreviaServicos(prep){
     (divUnicas.length?`<p style="color:#FDB022;font-weight:700">⚠️ Placa do arquivo diferente da placa no painel em: `+
       divUnicas.map(d=>esc(d.prefixo)+" (arquivo "+esc(d.placaArquivo)+", painel "+esc(d.placaPainel)+")").join("; ")+
       `. Os serviços entram pelo prefixo e a placa do painel não é alterada.</p>`:"")+
-    (linhas?"<table><tr><th>Veículo</th><th>Novos</th><th>Trocas</th></tr>"+linhas+"</table>":"")+
-    `<p class="aviso">Nada que você já tem é apagado: KM, etiqueta, cartão, serviços e marcações manuais ficam como estão. `+
-    `Antes de gravar, o painel guarda uma cópia de segurança: se algo ficar errado, menu Mais &gt; Desfazer última importação volta como estava.</p>`;
+    (linhas?"<table><tr><th>Veículo</th><th>Novos</th><th>Trocas</th>"+
+      (prep.apagarManuais?"<th>Manuais a apagar</th>":"")+"</tr>"+linhas+"</table>":"")+
+    `<label class="checkLinha" style="margin-top:12px"><input type="checkbox" id="apagarManuaisServicos" ${prep.apagarManuais?"checked":""} onchange="alternarApagarManuais(this.checked)"><span><b>Apagar serviços manuais e usar só os dos ofícios</b> (${prep.manuaisTotal} serviço(s) manual(is) serão apagados nesta importação)</span></label>`+
+    `<p class="aviso">Isso vale só para esta importação. Serviço que você cadastrar manualmente depois fica normal e nunca é apagado sozinho.</p>`+
+    (perdemTroca.length?`<p style="color:#FDB022;font-weight:700">⚠️ Sem os serviços manuais, ${perdemTroca.map(esc).join(", ")} fica(m) sem última troca de óleo/filtro registrada, porque a única fonte era manual e não há troca equivalente nos ofícios.</p>`:"")+
+    (prep.apagarManuais
+      ? `<p class="aviso">Só os registros manuais da linha do tempo são apagados. KM atual, etiqueta, cartão e dados do veículo ficam como estão, e a última troca passa a contar pelos ofícios. `+
+        `Antes de gravar, o painel guarda uma cópia de segurança: menu Mais &gt; Desfazer última importação volta como estava, inclusive os serviços manuais apagados.</p>`
+      : `<p class="aviso">Nada que você já tem é apagado: KM, etiqueta, cartão, serviços e marcações manuais ficam como estão. `+
+        `Antes de gravar, o painel guarda uma cópia de segurança: se algo ficar errado, menu Mais &gt; Desfazer última importação volta como estava.</p>`);
   const bc=document.getElementById("btnConfirmarServicos");
-  bc.disabled=prep.novos.length===0;
-  bc.style.opacity=prep.novos.length===0?"0.45":"1";
-  bc.textContent=prep.novos.length===0?"Nada novo para importar":
-    "Confirmar e importar "+prep.novos.length+" serviço(s)";
+  const apagar=prep.apagarManuais?prep.manuaisTotal:0;
+  const podeConfirmar=prep.novos.length>0 || apagar>0;
+  bc.disabled=!podeConfirmar;
+  bc.style.opacity=podeConfirmar?"1":"0.45";
+  bc.textContent=!podeConfirmar?"Nada novo para importar":
+    "Confirmar: importar "+prep.novos.length+" serviço(s)"+
+    (apagar>0?" e apagar "+apagar+" manual(is)":"");
   const sec=document.getElementById("previaServicos");
   sec.style.display="block"; sec.scrollIntoView({behavior:"smooth"});
+}
+function alternarApagarManuais(marcado){
+  if(!previaServicos) return;
+  mostrarPreviaServicos(prepararImportacaoServicos(previaServicos.dados, marcado));
+}
+function apagarManuaisPadrao(){
+  // Pedido de Cristiano em 23/12/2026: apagar os manuais e SO nesta
+  // importacao dos oficios. A caixa vem marcada apenas enquanto
+  // ainda nao ha servico de oficio no painel; em importacao futura
+  // vem desmarcada, e servico manual novo nunca e apagado sozinho.
+  try{ if(localStorage.getItem(CHAVE+"ApagouManuaisOficios")) return false; }catch(e){}
+  return !frota.some(v=>(v.historico||[]).some(r=>r.origem==="oficio"));
 }
 function importarServicosArquivo(input){
   const f=input.files&&input.files[0]; input.value="";
@@ -1701,23 +1767,66 @@ function importarServicosArquivo(input){
   f.text().then(t=>{
     let dados; try{ dados=JSON.parse(t); }
     catch(e){ alert("Não consegui ler esse arquivo. Confira se é o arquivo de serviços (.json) certo."); return; }
-    try{ mostrarPreviaServicos(prepararImportacaoServicos(dados)); }
+    try{ mostrarPreviaServicos(prepararImportacaoServicos(dados, apagarManuaisPadrao())); }
     catch(e){ alert("Não consegui ler esse arquivo: "+e.message); }
   }).catch(()=>alert("Não consegui abrir esse arquivo."));
 }
+/* Depois de apagar os registros manuais, a ultima troca que vinha
+   deles recalcula pelos servicos que restaram (os dos oficios).
+   Sem nenhum restante, fica sem ultima troca (a previa ja avisou).
+   Campo digitado na mao em Editar veiculo (origem "manual") nao e
+   registro da linha do tempo e nao e apagado. KM atual nunca volta
+   atras nem e apagado. */
+function recalcularUltimaTrocaAposApagarManuais(v, apagados){
+  const idsApagados=new Set(apagados.map(r=>r.id).filter(Boolean));
+  for(const [campo,ultimo,origem] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem"],
+                                      ["filtro","ultimo_filtro_km","ultimo_filtro_origem"]]){
+    const cand=candidatoTrocaHistorico(v,campo);
+    const atual=numeroKm(v[ultimo]);
+    const fonteApagada=idsApagados.has(v[origem]) ||
+      (atual!=null && apagados.some(r=>numeroKm(r.km)===atual &&
+        marcacaoTrocaRegistro(r)[campo]) && (!cand || cand.km<atual) &&
+        v[origem]!=="manual" && !(v.historico||[]).some(r=>r.id===v[origem]));
+    if(!fonteApagada) continue;
+    if(cand){ v[ultimo]=cand.km; v[origem]=cand.id; }
+    else{ v[ultimo]=null; v[origem]=null; }
+  }
+  // Data do KM vinda de troca manual apagada: recalcula pelas fontes
+  // que restaram. Sem fonte, fica sem data, sem inventar.
+  if(dataValidaISO(v.km_data) &&
+     apagados.some(r=>dataValidaISO(r.data)===dataValidaISO(v.km_data) &&
+       (marcacaoTrocaRegistro(r).oleo||marcacaoTrocaRegistro(r).filtro))){
+    delete v.km_data;
+    const d=dataAtualizacaoKm(v);
+    if(d) v.km_data=d;
+  }
+  garantirKmAtualMinimo(v);
+}
 async function confirmarImportacaoServicos(){
-  if(!previaServicos || !previaServicos.novos.length) return;
+  if(!previaServicos) return;
+  const caixa=document.getElementById("apagarManuaisServicos");
+  const apagarManuais=caixa?caixa.checked:!!previaServicos.apagarManuais;
   // Reconfere contra a frota atual: se algo mudou desde a previa,
-  // o que ja entrou nao duplica.
-  const prep=prepararImportacaoServicos(previaServicos.novos.map(n=>n.servico));
-  if(!prep.novos.length){
+  // o que ja entrou nao duplica e manual ja apagado nao conta de novo.
+  const prep=prepararImportacaoServicos(previaServicos.dados, apagarManuais);
+  const totalApagar=apagarManuais?prep.manuaisTotal:0;
+  if(!prep.novos.length && !totalApagar){
     previaServicos=null;
     document.getElementById("previaServicos").style.display="none";
-    alert("Esses serviços já estão no painel. Nada foi duplicado.");
+    alert("Esses serviços já estão no painel. Nada foi duplicado nem apagado.");
     return;
   }
-  guardarBackup("antes de importar os serviços dos ofícios");
+  guardarBackup("antes de importar os serviços dos ofícios"+
+    (totalApagar?" e apagar os serviços manuais":""));
   const afetados=new Set();
+  const apagadosPorVeiculo=new Map();
+  if(apagarManuais){
+    for(const [v,manuais] of prep.manuaisMapa){
+      apagadosPorVeiculo.set(v,manuais);
+      v.historico=(v.historico||[]).filter(r=>!registroManual(r));
+      afetados.add(v);
+    }
+  }
   for(const n of prep.novos){
     const s=n.servico, v=n.veiculo;
     if(!Array.isArray(v.historico)) v.historico=[];
@@ -1742,13 +1851,23 @@ async function confirmarImportacaoServicos(){
     // Troca importada alimenta ultima/proxima troca pelo ciclo que ja
     // existe; so sobe KM, nunca volta atras nem apaga marcacao manual.
     aplicarTrocasDoHistorico(v);
+    // Ultima troca cuja fonte era registro manual apagado recalcula
+    // pelos oficios que restaram (ou fica sem, como a previa avisou).
+    if(apagadosPorVeiculo.has(v))
+      recalcularUltimaTrocaAposApagarManuais(v, apagadosPorVeiculo.get(v));
+  }
+  if(totalApagar){
+    // Apagar manual foi so desta vez: nas proximas importacoes a
+    // caixa vem desmarcada neste aparelho.
+    try{ localStorage.setItem(CHAVE+"ApagouManuaisOficios","1"); }catch(e){}
   }
   const totalNovos=prep.novos.length;
   previaServicos=null;
   document.getElementById("previaServicos").style.display="none";
   const gravou=await salvar();
   desenhar(); if(fichaPrefixo) desenharFicha();
-  alert(totalNovos+" serviço(s) importado(s) para a linha do tempo."+
+  alert(totalNovos+" serviço(s) dos ofícios importado(s) para a linha do tempo."+
+    (totalApagar?"\n"+totalApagar+" serviço(s) manual(is) apagado(s), só nesta importação. Serviço manual que você cadastrar depois fica normal.":"")+
     (gravou?"":"\n⚠️ Mas a gravação na conta falhou: confira a internet antes de fechar o painel.")+
     "\nSe algo ficar errado, menu Mais > Desfazer última importação volta como estava.");
 }
