@@ -930,12 +930,29 @@ function gravarTroca(){
 let fichaPrefixo=null;
 function hojeISO(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function fmtData(iso){ if(!iso) return ""; const p=String(iso).split("-"); return p.length===3 ? p[2]+"/"+p[1]+"/"+p[0] : iso; }
+/* Linha do tempo em ordem cronologica de KM (ordem de Cristiano em
+   23/12/2026): maior KM primeiro, como o servico mais recente.
+   Servico sem KM vai para o fim; empate de KM (ou os dois sem KM)
+   desempata pela data mais nova, depois pela hora de cadastro.
+   Falcon com painel virado (99.001 e depois KM baixo) nao ganha
+   correcao inventada aqui: a ordenacao so segue o KM gravado ate
+   ele confirmar o KM atual dela. */
+function compararHistorico(a,b){
+  const ka=numeroKm(a.km), kb=numeroKm(b.km);
+  if(ka!=null && kb!=null && ka!==kb) return kb-ka;
+  if(ka!=null && kb==null) return -1;
+  if(ka==null && kb!=null) return 1;
+  return String(b.data||"").localeCompare(String(a.data||"")) ||
+    String(b.criado||"").localeCompare(String(a.criado||""));
+}
+function ordenarHistorico(hist){ return (hist||[]).slice().sort(compararHistorico); }
 function adicionarRegistro(v,reg){
   if(!Array.isArray(v.historico)) v.historico=[];
   reg.id=Date.now()+"-"+Math.random().toString(36).slice(2,8);
   reg.criado=new Date().toISOString();
+  if(!reg.origem) reg.origem="manual";
   v.historico.push(reg);
-  v.historico.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) || String(b.criado||"").localeCompare(String(a.criado||"")));
+  v.historico=ordenarHistorico(v.historico);
   return reg;
 }
 function abrirFicha(prefixo){ fichaPrefixo=prefixo; desenharFicha();
@@ -947,15 +964,16 @@ function desenharFicha(){
   corrigirBase();
   const oleo=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo);
   const filtro=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
-  const hist=(v.historico||[]).slice().sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) || String(b.criado||"").localeCompare(String(a.criado||"")));
+  const hist=ordenarHistorico(v.historico);
   document.getElementById("fichaCorpo").innerHTML=`
     <button class="sec" onclick="fecharFicha()">‹ Voltar para a lista</button>
     <div class="topo" style="margin-top:8px"><div><div class="prefixo" style="font-size:24px">${esc(v.prefixo)}</div>
     <div class="placa">${esc(v.placa)} · ${esc(v.tipo)} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${esc(v.etiqueta||"Operacional")}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+esc(v.cautelado_nome):""}</span></div></div>
     <div><div class="km">${fmt(v.km_atual)} km</div>${linhaDataKm(v)}<div class="status">${esc(v.status_dia||"")}</div></div></div>
     ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${esc(v.motivo)}</div>`:""}
-    <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_oleo_km)} km (a cada ${fmt(PARAMS[v.tipo].oleo)} km)</span></div>
-    <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_filtro_km)} km (a cada ${fmt(PARAMS[v.tipo].filtro)} km)</span></div>
+    <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_oleo_km)} km${dataTrocaHistorico(v,numeroKm(v.ultimo_oleo_km))?" em "+fmtData(dataTrocaHistorico(v,numeroKm(v.ultimo_oleo_km))):""} (a cada ${fmt(PARAMS[v.tipo].oleo)} km)</span></div>
+    <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_filtro_km)} km${dataTrocaHistorico(v,numeroKm(v.ultimo_filtro_km))?" em "+fmtData(dataTrocaHistorico(v,numeroKm(v.ultimo_filtro_km))):""} (a cada ${fmt(PARAMS[v.tipo].filtro)} km)</span></div>
+    ${linhaProximaTroca(v)}
     ${botoesTroca(v)}
     <details style="margin-top:14px"><summary>Editar veículo / registrar troca</summary>
       <label>Prefixo</label><input type="text" id="ficha-prefixo-${esc(v.prefixo)}" value="${esc(v.prefixo)}">
@@ -1003,7 +1021,7 @@ function csvCel(x){ const s=x==null?"":String(x);
   return /[";\n\r]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; }
 function exportarVeiculo(){
   const v=frota.find(x=>x.prefixo===fichaPrefixo); if(!v) return;
-  const hist=(v.historico||[]).slice().sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) || String(b.criado||"").localeCompare(String(a.criado||"")));
+  const hist=ordenarHistorico(v.historico);
   const linhas=[
     ["prefixo",v.prefixo],["placa",v.placa],["tipo",v.tipo],
     ["etiqueta",v.etiqueta||"Operacional"],
@@ -1053,6 +1071,10 @@ async function registrarServico(){
   }
 }
 async function registrarServicoInterno(){
+  // Nao grava antes de a frota da conta terminar de carregar: a
+  // mescla de abertura poderia passar por cima do servico novo.
+  // O texto fica no formulario, nada se perde.
+  if(!nuvemCarregada){ alert("Espera um instante: ainda estou carregando sua frota da conta. O que você escreveu fica na tela; toque em salvar de novo em seguida."); return; }
   const v=frota.find(x=>x.prefixo===fichaPrefixo);
   if(!v){ alert("⚠️ Não achei este veículo na lista. Volte para a lista e abra a ficha de novo."); return; }
   const texto=document.getElementById("servTexto").value.trim();
@@ -1098,14 +1120,31 @@ async function registrarServicoInterno(){
      (!dataValidaISO(v.km_data) || dataValidaISO(reg.data)>dataValidaISO(v.km_data)))
     v.km_data=dataValidaISO(reg.data);
   if(det.oleo||det.filtro) avisos.push(proximaTroca(v).texto+".");
+  const formulario={texto:texto, km:kmTxt, data:reg.data, oficina:reg.oficina,
+    oleo:det.oleo, filtro:det.filtro};
   const gravou=await salvar();
   desenhar(); desenharFicha();
-  // Confere na tela: o registro tem que estar na linha do tempo.
+  // Confere na tela e no aparelho: o registro tem que estar na
+  // linha do tempo e na copia gravada, senao avisa e devolve o
+  // formulario preenchido para ele nao perder o que escreveu.
+  let noAparelho=false;
+  try{ noAparelho=(localStorage.getItem(CHAVE)||"").indexOf(reg.id)>=0; }catch(e){}
   const naTela=(v.historico||[]).some(r=>r.id===reg.id) &&
     document.getElementById("fichaCorpo").innerHTML.indexOf(esc(texto))>=0;
-  if(!naTela){
-    alert("⚠️ O serviço não apareceu na linha do tempo. Toque em salvar de novo; se continuar, me manda uma foto desta tela.");
-    return;
+  if(!naTela || !noAparelho || !gravou){
+    const campoTexto=document.getElementById("servTexto");
+    if(campoTexto){
+      campoTexto.value=formulario.texto;
+      document.getElementById("servKm").value=formulario.km;
+      document.getElementById("servData").value=formulario.data;
+      document.getElementById("servOficina").value=formulario.oficina;
+      document.getElementById("servTrocaOleo").checked=formulario.oleo;
+      document.getElementById("servTrocaFiltro").checked=formulario.filtro;
+    }
+    if(!naTela || !noAparelho){
+      alert("⚠️ O serviço não ficou gravado. O que você escreveu voltou para o formulário: toque em salvar de novo; se continuar, me manda uma foto desta tela.");
+      return;
+    }
   }
   alert("Serviço registrado na linha do tempo."+(avisos.length?"\n"+avisos.join("\n"):"")+
     (gravou?"":"\n⚠️ Mas a gravação na conta falhou: confira a internet e salve de novo antes de fechar."));
@@ -1846,8 +1885,7 @@ async function confirmarImportacaoServicos(){
     afetados.add(v);
   }
   for(const v of afetados){
-    v.historico.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) ||
-      String(b.criado||"").localeCompare(String(a.criado||"")));
+    v.historico=ordenarHistorico(v.historico);
     // Troca importada alimenta ultima/proxima troca pelo ciclo que ja
     // existe; so sobe KM, nunca volta atras nem apaga marcacao manual.
     aplicarTrocasDoHistorico(v);
@@ -1906,7 +1944,7 @@ function mesclarImportacao(atual, nova){
       const idsHist=new Set(item.historico.map(r=>r.id));
       for(const r of antes.historico)
         if(!r.id || !idsHist.has(r.id)) item.historico.push(JSON.parse(JSON.stringify(r)));
-      item.historico.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) || String(b.criado||"").localeCompare(String(a.criado||"")));
+      item.historico=ordenarHistorico(item.historico);
     }
     if(!item.placa && antes.placa) item.placa=antes.placa;
     if(antes.etiqueta_manual){
@@ -2191,7 +2229,7 @@ if(typeof document!=="undefined"){
           const ids=new Set(v.historico.map(r=>r.id));
           for(const r of loc.historico)
             if(r.id && !ids.has(r.id)){ v.historico.push(JSON.parse(JSON.stringify(r))); recuperou=true; }
-          v.historico.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")) || String(b.criado||"").localeCompare(String(a.criado||"")));
+          v.historico=ordenarHistorico(v.historico);
         }
         try{ localStorage.setItem(CHAVE, JSON.stringify(frota));
           if(backupImportacao) localStorage.setItem(CHAVE+"Backup", JSON.stringify(backupImportacao)); }catch(e){}
