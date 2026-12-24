@@ -75,6 +75,11 @@
   #formAdicionar,#formIntervalos{display:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:10px 0}
   .modeloIntervalo{border-top:1px solid var(--line);padding:10px 0 4px;margin-top:10px}
   .modeloIntervalo b{font-size:15px}
+  .modeloTopo{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .lapis{width:42px;height:42px;flex:none;margin:0;padding:0;border-radius:13px;background:#1B2740;color:var(--sky);font-size:19px;display:grid;place-items:center}
+  .valorFixo{padding:13px;border-radius:14px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:16px}
+  .acoesModelo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .acoesModelo button{margin:0}
   #intervalosAviso{color:#FDB022;font-size:13px;line-height:1.5;display:none;margin-top:8px}
   #filtros{display:flex;gap:6px;margin:10px 0 4px}
   .filtro{flex:1 1 0;width:auto;min-width:0;white-space:nowrap;background:var(--card);color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:10px 2px;font-size:12.5px;margin:0;overflow:hidden}
@@ -185,12 +190,11 @@
 
   <section id="formIntervalos">
     <b>Intervalos de troca por modelo</b>
-    <p class="aviso">Mude de quantos em quantos km cada modelo troca óleo e filtro. Vale para todas as motos daquele modelo e recalcula a próxima troca na hora.</p>
+    <p class="aviso">Os valores ficam fixos, só mostrando. Para mudar um modelo, toque no lápis ao lado dele: só então os campos daquele modelo ficam editáveis, com Salvar e Cancelar. Sem clicar, nada muda sem querer. Na viatura é diferente: óleo e filtro juntos, e os filtros em geral no outro intervalo.</p>
     <div id="intervalosCampos"></div>
     <p id="intervalosAviso"></p>
-    <button id="btnSalvarIntervalos">Salvar intervalos</button>
     <button class="sec" id="btnPadraoIntervalos">Voltar ao padrão</button>
-    <button class="sec" id="btnCancelarIntervalos">Cancelar</button>
+    <button class="sec" id="btnCancelarIntervalos">Fechar</button>
   </section>
 
   <input type="search" id="busca" placeholder="Buscar por prefixo ou placa">
@@ -385,9 +389,34 @@ function proximaTroca(v){
   const par=PARAMS[v.tipo]||PARAMS["XT660"];
   const oleo=numeroKm(v.ultimo_oleo_km);
   const filtro=numeroKm(v.ultimo_filtro_km);
+  /* Viatura (correcao de Cristiano em 24/12/2026): nao e oleo
+     separado e filtro separado. E OLEO E FILTRO juntos a cada
+     intervalo do oleo (padrao 5.000) e FILTROS EM GERAL a cada
+     intervalo do filtro (padrao 10.000). Servico registrado como
+     oleo na viatura conta como oleo e filtro: ultimo_oleo_km e a
+     ultima troca de oleo e filtro; ultimo_filtro_km e a ultima
+     troca dos filtros em geral. Nunca sugere so oleo. */
+  if(v.tipo==="VTR"){
+    const proxOF=oleo!=null?oleo+par.oleo:null;
+    const proxGerais=filtro!=null?filtro+par.filtro:null;
+    if(proxOF==null && proxGerais==null)
+      return {km:null, oQue:null, proxOleo:null, proxFiltro:null,
+        ultimaTipo:null, ultimaKm:null,
+        texto:"Informe a última troca para calcular a próxima"};
+    const km=proxOF==null?proxGerais:(proxGerais==null?proxOF:Math.min(proxOF,proxGerais));
+    const juntos=proxOF!=null && proxOF===proxGerais;
+    return {km:km,
+      oQue:juntos?"oleo_filtro_e_gerais":(proxGerais!=null && proxGerais===km && proxGerais!==proxOF)?"filtros_gerais":"oleo_filtro",
+      proxOleo:proxOF, proxFiltro:proxGerais,
+      ultimaTipo:"vtr", ultimaKm:Math.max(oleo||0,filtro||0)||null,
+      texto:juntos?"Próxima: óleo e filtro e filtros em geral em "+fmt(km)+" km"
+        :(proxGerais!=null && proxGerais===km && proxGerais!==proxOF)
+          ?"Próxima: filtros em geral em "+fmt(km)+" km"
+          :"Próxima: óleo e filtro em "+fmt(km)+" km"};
+  }
   // Registro de troca mais recente (maior KM; desempate por data).
   const regs=(v.historico||[])
-    .map(r=>({reg:r, km:numeroKm(r.km), det:marcacaoTrocaRegistro(r)}))
+    .map(r=>({reg:r, km:numeroKm(r.km), det:marcacaoTrocaRegistro(r,v)}))
     .filter(x=>x.km!=null && (x.det.oleo||x.det.filtro));
   regs.sort((a,b)=>(b.km-a.km) ||
     String(b.reg.data||"").localeCompare(String(a.reg.data||"")) ||
@@ -445,6 +474,14 @@ function proximaTroca(v){
    de filtro. Sem botao grande de confirmar nem texto repetido. */
 function botoesTroca(v){
   const prox=proximaTroca(v);
+  if(v.tipo==="VTR"){
+    const rotOF=prox.proxOleo!=null?"óleo e filtro · "+fmt(prox.proxOleo)+" km":"sem última troca registrada";
+    const rotG=prox.proxFiltro!=null?"filtros em geral · "+fmt(prox.proxFiltro)+" km":"sem última troca registrada";
+    return `<div class="dois">
+      <button class="sec" onclick="event.stopPropagation();troquei('${esc(v.prefixo)}','ultimo_oleo_km')">Troca óleo e filtro<small>${rotOF}</small></button>
+      <button class="sec" onclick="event.stopPropagation();troquei('${esc(v.prefixo)}','ultimo_filtro_km')">Troca filtros em geral<small>${rotG}</small></button>
+    </div>`;
+  }
   const rotO=prox.proxOleo!=null
     ? (prox.proxOleo===prox.proxFiltro?"óleo e filtro · ":"só óleo · ")+fmt(prox.proxOleo)+" km"
     : "sem última troca registrada";
@@ -508,21 +545,42 @@ function detectarTrocaServico(texto){
    texto (ou o tipo oleo/filtro dos botoes). Servico novo sem nenhuma
    caixa marcada e servico comum, mesmo se o texto falar em oleo:
    nao muda ultima troca, data da troca, data de atualizacao nem KM. */
-function marcacaoTrocaRegistro(r){
+function marcacaoTrocaRegistro(r,v){
   if(!r) return {oleo:false, filtro:false};
+  const ehVtr=!!(v && v.tipo==="VTR");
   let det;
   if(typeof r.troca_oleo==="boolean" || typeof r.troca_filtro==="boolean")
     det={oleo:!!r.troca_oleo, filtro:!!r.troca_filtro};
   else if(r.tipo==="oleo") det={oleo:true, filtro:false};
   else if(r.tipo==="filtro") det={oleo:false, filtro:true};
+  else if(ehVtr) det=detectarTrocaServicoVtr(r.texto);
   else det=detectarTrocaServico(r.texto);
+  if(ehVtr){
+    /* Na viatura: oleo = troca de oleo e filtro (juntos); filtro =
+       filtros em geral. Um nao forca o outro. */
+    return det;
+  }
   // Filtro nunca e trocado sozinho: registro so de filtro conta
   // como oleo e filtro para o ciclo (e para a ultima troca).
   if(det.filtro && !det.oleo) det.oleo=true;
   return det;
 }
-function rotuloTrocaRegistro(r){
-  const m=marcacaoTrocaRegistro(r);
+/* Texto de servico na viatura: "troca de oleo" ou "oleo e filtro" e
+   a troca de oleo e filtro; so conta filtros em geral se o texto
+   falar dos filtros em geral (ar, combustivel, cabine, geral). */
+function detectarTrocaServicoVtr(texto){
+  const t=String(texto||"").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"");
+  const gerais=/filtros?\s+(em\s+geral|gerais|de\s+(ar|combustivel|cabine))/.test(t) &&
+    /(troca|trocou|troquei|trocad|substitu)/.test(t);
+  const base=detectarTrocaServico(texto);
+  return {oleo:!!base.oleo, filtro:gerais};
+}
+function rotuloTrocaRegistro(r,v){
+  const m=marcacaoTrocaRegistro(r,v);
+  if(v && v.tipo==="VTR")
+    return m.oleo&&m.filtro?"Óleo e filtro + filtros em geral"
+      :m.oleo?"Óleo e filtro":m.filtro?"Filtros em geral":"";
   return m.oleo&&m.filtro?"Óleo e filtro":m.oleo?"Óleo":m.filtro?"Filtro":"";
 }
 /* KM pode ter vindo guardado como texto ("196.495" ou "196495"):
@@ -544,7 +602,7 @@ function candidatoTrocaHistorico(v,campo){
   const regs=(v.historico||[])
     .map(r=>({reg:r, km:numeroKm(r.km)}))
     .filter(x=>x.km!=null && !registroDuvidoso(x.reg) &&
-      marcacaoTrocaRegistro(x.reg)[campo]);
+      marcacaoTrocaRegistro(x.reg,v)[campo]);
   regs.sort((a,b)=>(b.km-a.km) ||
     String(b.reg.data||"").localeCompare(String(a.reg.data||"")) ||
     String(b.reg.criado||"").localeCompare(String(a.reg.criado||"")));
@@ -605,7 +663,7 @@ function dataTrocaHistorico(v,km){
   let melhor=null;
   for(const r of (v.historico||[])){
     if(numeroKm(r.km)!==km || registroDuvidoso(r)) continue;
-    const det=marcacaoTrocaRegistro(r);
+    const det=marcacaoTrocaRegistro(r,v);
     if(!(det.oleo||det.filtro)) continue;
     const d=dataValidaISO(r.data);
     if(d && (!melhor || d>melhor)) melhor=d;
@@ -623,7 +681,7 @@ function dataUltimaTrocaServico(v){
   let melhor=null;
   for(const r of (v.historico||[])){
     if(registroDuvidoso(r)) continue;
-    const det=marcacaoTrocaRegistro(r);
+    const det=marcacaoTrocaRegistro(r,v);
     if(!(det.oleo||det.filtro)) continue;
     const d=dataValidaISO(r.data);
     if(d && (!melhor || d>melhor)) melhor=d;
@@ -735,7 +793,7 @@ function corrigirBase(){
     const kmDataAtual=dataValidaISO(v.km_data);
     if(kmDataAtual && kmDataAtual!==dataValidaISO(v.doc_data) &&
        kmDataAtual!==dataUltimaTrocaServico(v) &&
-       (v.historico||[]).some(r=>{ const m=marcacaoTrocaRegistro(r);
+       (v.historico||[]).some(r=>{ const m=marcacaoTrocaRegistro(r,v);
          return !m.oleo && !m.filtro && dataValidaISO(r.data)===kmDataAtual; })){
       delete v.km_data; mudou=true;
     }
@@ -760,10 +818,15 @@ function precisaAtencao(v){
 function textoAtencao(v){
   const a=alerta(v,"ultimo_oleo_km",PARAMS[v.tipo].oleo), b=alerta(v,"ultimo_filtro_km",PARAMS[v.tipo].filtro);
   const ordem={bad:0,warn2:1,warn:2,mut:3,ok:4};
-  const pior=[["Óleo",a],["Filtro",b]].sort((x,y)=>ordem[x[1].classe]-ordem[y[1].classe])[0];
+  const pior=(v.tipo==="VTR"
+    ?[["Óleo e filtro",a],["Filtros em geral",b]]
+    :[["Óleo",a],["Filtro",b]]).sort((x,y)=>ordem[x[1].classe]-ordem[y[1].classe])[0];
   if(pior[1].classe==="bad"){
     const prox=proximaTroca(v);
-    const oQue=prox.oQue==="oleo_filtro"?"óleo e filtro":prox.oQue==="so_oleo"?"só óleo":pior[0].toLowerCase();
+    const oQue=prox.oQue==="oleo_filtro"?"óleo e filtro"
+      :prox.oQue==="filtros_gerais"?"filtros em geral"
+      :prox.oQue==="oleo_filtro_e_gerais"?"óleo e filtro e filtros em geral"
+      :prox.oQue==="so_oleo"?"só óleo":pior[0].toLowerCase();
     return {cor:"var(--bad)", fundo:"#F0443822", texto:"Trocar "+oQue+" agora"};
   }
   if(pior[1].classe==="warn2"||pior[1].classe==="warn") return {cor:"var(--warn2)", fundo:"#DC680322", texto:pior[0]+" "+pior[1].texto.replace(/^[^:]*: /,"")};
@@ -824,8 +887,8 @@ function desenhar(){
         <div><div class="km num">${fmt(v.km_atual)} km</div>${linhaDataKm(v)}<div class="status">${v.status_dia}</div></div>
         <button class="lixo" title="Excluir veículo" aria-label="Excluir ${esc(v.prefixo)}" onclick="event.stopPropagation();excluirVeiculo('${esc(v.prefixo)}')">🗑️</button></div>
         ${v.motivo?`<div class="linha" style="color:#F97066;font-weight:700">⚠️ ${v.motivo}</div>`:""}
-        <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
-        <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span></div>
+        <div class="linha">${v.tipo==="VTR"?"Óleo e filtro":"Óleo"} <span class="tag ${oleo.classe}">${oleo.texto}</span></div>
+        <div class="linha">${v.tipo==="VTR"?"Filtros em geral":"Filtro"} <span class="tag ${filtro.classe}">${filtro.texto}</span></div>
         ${linhaProximaTroca(v)}
         <details onclick="event.stopPropagation()"><summary>Editar / registrar troca</summary>
           <label>Prefixo</label><input type="text" id="prefixo-${v.prefixo}" value="${esc(v.prefixo)}">
@@ -837,8 +900,8 @@ function desenhar(){
           </select>
           <label>Nome curto de quem está com ela (se cautelada)</label><input type="text" id="nome-${v.prefixo}" value="${v.cautelado_nome||""}" placeholder="Nome curto">
           <label>KM atual</label><input type="number" id="km-${v.prefixo}" value="${v.km_atual??""}">
-          <label>KM da última troca de óleo</label><input type="number" id="oleo-${v.prefixo}" value="${v.ultimo_oleo_km??""}">
-          <label>KM da última troca de filtro</label><input type="number" id="filtro-${v.prefixo}" value="${v.ultimo_filtro_km??""}">
+          <label>${v.tipo==="VTR"?"KM da última troca de óleo e filtro":"KM da última troca de óleo"}</label><input type="number" id="oleo-${v.prefixo}" value="${v.ultimo_oleo_km??""}">
+          <label>${v.tipo==="VTR"?"KM da última troca dos filtros em geral":"KM da última troca de filtro"}</label><input type="number" id="filtro-${v.prefixo}" value="${v.ultimo_filtro_km??""}">
           <button onclick="salvarEdicao('${v.prefixo}')">Salvar</button>
           ${botoesTroca(v)}
         </details></article>`;
@@ -919,10 +982,13 @@ function troquei(prefixo,campo){
   const proxItem=oleo?prox.proxOleo:prox.proxFiltro;
   const proxOutro=oleo?prox.proxFiltro:prox.proxOleo;
   trocaAberta={prefixo:prefixo,campo:campo};
+  const ehVtr=v.tipo==="VTR";
   document.getElementById("trocaTitulo").textContent=
-    (oleo?"Troca de óleo":"Troca de óleo e filtro")+" · "+prefixo;
+    (ehVtr?(oleo?"Troca de óleo e filtro":"Troca dos filtros em geral")
+          :(oleo?"Troca de óleo":"Troca de óleo e filtro"))+" · "+prefixo;
   document.getElementById("trocaSub").textContent=proxItem!=null
-    ? "Próxima "+(oleo?(prox.proxOleo===prox.proxFiltro?"de óleo e filtro":"só de óleo"):"de óleo e filtro")+
+    ? "Próxima "+(ehVtr?(oleo?"de óleo e filtro":"dos filtros em geral")
+        :(oleo?(prox.proxOleo===prox.proxFiltro?"de óleo e filtro":"só de óleo"):"de óleo e filtro"))+
       " calculada em "+fmt(proxItem)+" km."
     : "Sem última troca registrada ainda.";
   const kmSugerido=numeroKm(v.km_atual)!=null?numeroKm(v.km_atual):(proxItem!=null?proxItem:"");
@@ -930,7 +996,16 @@ function troquei(prefixo,campo){
   document.getElementById("trocaData").value=hojeISO();
   document.getElementById("trocaOficina").value="";
   const caixa=document.getElementById("trocaTambem");
-  if(!oleo){
+  if(ehVtr){
+    /* Viatura: cada troca e a sua; a caixa e so para registrar as
+       duas juntas quando vencerem na mesma parada. */
+    caixa.disabled=false;
+    const junto=proxOutro!=null && proxItem!=null && proxOutro<=proxItem;
+    caixa.checked=!!junto;
+    document.getElementById("trocaTambemTexto").textContent=
+      (oleo?"Também troquei os filtros em geral":"Também troquei óleo e filtro")+
+      (proxOutro!=null?" (em "+fmt(proxOutro)+" km)":"");
+  }else if(!oleo){
     // Filtro sempre junto com oleo: marcado e travado.
     caixa.checked=true; caixa.disabled=true;
     document.getElementById("trocaTambemTexto").textContent=
@@ -954,10 +1029,13 @@ function gravarTroca(){
   const v=frota.find(x=>x.prefixo===prefixo); if(!v){ fecharTroca(); return; }
   const oleo=campo==="ultimo_oleo_km";
   const tambem=document.getElementById("trocaTambem").checked;
-  // Oleo entra em toda parada; pelo botao Troca filtro e sempre
-  // oleo e filtro, sem excecao. So oleo e so pelo botao Troca oleo
-  // com a caixa do filtro desmarcada.
-  const fazOleo=true, fazFiltro=!oleo||tambem;
+  const ehVtr=v.tipo==="VTR";
+  /* Motos: oleo entra em toda parada; pelo botao Troca filtro e
+     sempre oleo e filtro. Viatura: oleo e filtro juntos sao uma
+     troca (fazOleo) e filtros em geral outra (fazFiltro); a caixa
+     junta as duas na mesma parada. */
+  const fazOleo=ehVtr?(oleo||tambem):true;
+  const fazFiltro=ehVtr?(!oleo||tambem):(!oleo||tambem);
   const km=parseInt(String(document.getElementById("trocaKm").value).replace(/\D/g,""),10);
   if(!km){ alert("KM inválido, nada foi gravado."); return; }
   const data=document.getElementById("trocaData").value||hojeISO();
@@ -968,8 +1046,11 @@ function gravarTroca(){
     return;
   }
   const oficina=document.getElementById("trocaOficina").value.trim();
-  const texto=fazOleo&&fazFiltro?"Troca de óleo e filtro":fazOleo?"Troca de óleo":"Troca de filtro";
-  const reg=adicionarRegistro(v,{tipo:fazOleo&&fazFiltro?"servico":fazOleo?"oleo":"filtro",
+  const texto=ehVtr
+    ? (fazOleo&&fazFiltro?"Troca de óleo e filtro e filtros em geral"
+      :fazOleo?"Troca de óleo e filtro":"Troca dos filtros em geral")
+    : (fazOleo&&fazFiltro?"Troca de óleo e filtro":fazOleo?"Troca de óleo":"Troca de filtro");
+  const reg=adicionarRegistro(v,{tipo:ehVtr?"servico":(fazOleo&&fazFiltro?"servico":fazOleo?"oleo":"filtro"),
     troca_oleo:!!fazOleo, troca_filtro:!!fazFiltro,
     texto:texto, km:km, data:data, oficina:oficina});
   if(fazOleo){ v.ultimo_oleo_km=km; v.ultimo_oleo_origem=reg.id; }
@@ -1026,8 +1107,8 @@ function desenharFicha(){
     <div class="placa">${esc(v.placa)} · ${esc(v.tipo)} <span class="tag ${(v.etiqueta==="ADM"||v.etiqueta==="Cautelada/ADM")?"warn":v.etiqueta==="Cautelada"?"bad":"ok"}">${esc(v.etiqueta||"Operacional")}${(v.etiqueta==="Cautelada"||v.etiqueta==="Cautelada/ADM")&&v.cautelado_nome?" · "+esc(v.cautelado_nome):""}</span></div></div>
     <div><div class="km">${fmt(v.km_atual)} km</div>${linhaDataKm(v)}<div class="status">${esc(v.status_dia||"")}</div></div></div>
     ${v.motivo?`<div class="linha" style="color:#ff9a9a;font-weight:700">⚠️ ${esc(v.motivo)}</div>`:""}
-    <div class="linha">Óleo <span class="tag ${oleo.classe}">${oleo.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_oleo_km)} km${dataTrocaHistorico(v,numeroKm(v.ultimo_oleo_km))?" em "+fmtData(dataTrocaHistorico(v,numeroKm(v.ultimo_oleo_km))):""} (a cada ${fmt(PARAMS[v.tipo].oleo)} km)</span></div>
-    <div class="linha">Filtro <span class="tag ${filtro.classe}">${filtro.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_filtro_km)} km${dataTrocaHistorico(v,numeroKm(v.ultimo_filtro_km))?" em "+fmtData(dataTrocaHistorico(v,numeroKm(v.ultimo_filtro_km))):""} (a cada ${fmt(PARAMS[v.tipo].filtro)} km)</span></div>
+    <div class="linha">${v.tipo==="VTR"?"Óleo e filtro":"Óleo"} <span class="tag ${oleo.classe}">${oleo.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_oleo_km)} km${dataTrocaHistorico(v,numeroKm(v.ultimo_oleo_km))?" em "+fmtData(dataTrocaHistorico(v,numeroKm(v.ultimo_oleo_km))):""} (a cada ${fmt(PARAMS[v.tipo].oleo)} km)</span></div>
+    <div class="linha">${v.tipo==="VTR"?"Filtros em geral":"Filtro"} <span class="tag ${filtro.classe}">${filtro.texto}</span> <span class="aviso">última troca: ${fmt(v.ultimo_filtro_km)} km${dataTrocaHistorico(v,numeroKm(v.ultimo_filtro_km))?" em "+fmtData(dataTrocaHistorico(v,numeroKm(v.ultimo_filtro_km))):""} (a cada ${fmt(PARAMS[v.tipo].filtro)} km)</span></div>
     ${linhaProximaTroca(v)}
     ${botoesTroca(v)}
     <details style="margin-top:14px"><summary>Editar veículo / registrar troca</summary>
@@ -1040,8 +1121,8 @@ function desenharFicha(){
       </select>
       <label>Nome curto de quem está com ela (se cautelada)</label><input type="text" id="ficha-nome-${esc(v.prefixo)}" value="${esc(v.cautelado_nome||"")}" placeholder="Nome curto">
       <label>KM atual</label><input type="number" id="ficha-km-${esc(v.prefixo)}" value="${v.km_atual??""}">
-      <label>KM da última troca de óleo</label><input type="number" id="ficha-oleo-${esc(v.prefixo)}" value="${v.ultimo_oleo_km??""}">
-      <label>KM da última troca de filtro</label><input type="number" id="ficha-filtro-${esc(v.prefixo)}" value="${v.ultimo_filtro_km??""}">
+      <label>${v.tipo==="VTR"?"KM da última troca de óleo e filtro":"KM da última troca de óleo"}</label><input type="number" id="ficha-oleo-${esc(v.prefixo)}" value="${v.ultimo_oleo_km??""}">
+      <label>${v.tipo==="VTR"?"KM da última troca dos filtros em geral":"KM da última troca de filtro"}</label><input type="number" id="ficha-filtro-${esc(v.prefixo)}" value="${v.ultimo_filtro_km??""}">
       <button onclick="salvarEdicao('${esc(v.prefixo)}','ficha-')">Salvar</button>
       <button class="perigo" onclick="excluirVeiculo('${esc(v.prefixo)}')">Excluir este veículo</button>
     </details>
@@ -1053,15 +1134,17 @@ function desenharFicha(){
     <label>Serviço realizado (escreva por extenso)</label>
     <textarea id="servTexto" rows="3" placeholder="Ex.: troca de óleo e filtro, pastilha de freio dianteira..." oninput="preMarcarTrocaServico()"></textarea>
     <div class="caixasTroca">
-      <label class="checkLinha"><input type="checkbox" id="servTrocaOleo" onchange="this.dataset.manual='1'"><span>Óleo</span></label>
-      <label class="checkLinha"><input type="checkbox" id="servTrocaFiltro" onchange="this.dataset.manual='1';caixaFiltroServico()"><span>Filtro</span></label>
+      <label class="checkLinha"><input type="checkbox" id="servTrocaOleo" onchange="this.dataset.manual='1'"><span>${v.tipo==="VTR"?"Óleo e filtro":"Óleo"}</span></label>
+      <label class="checkLinha"><input type="checkbox" id="servTrocaFiltro" onchange="this.dataset.manual='1';caixaFiltroServico()"><span>${v.tipo==="VTR"?"Filtros em geral":"Filtro"}</span></label>
     </div>
     <div class="dois">
       <div><label>KM</label><input type="number" id="servKm" value="${v.km_atual==null?"":v.km_atual}"></div>
       <div><label>Data</label><input type="date" id="servData" value="${hojeISO()}"></div>
     </div>
     <label>Nome da oficina</label><input type="text" id="servOficina" placeholder="Oficina">
-    <p class="aviso">Marque Óleo e/ou Filtro se este serviço for troca: a última troca e a próxima passam a contar deste KM e desta data. Sem marcar nada, é serviço comum e não mexe na troca nem na data de atualização.</p>
+    <p class="aviso">${v.tipo==="VTR"
+      ?"Na viatura, óleo e filtro são juntos: marque Óleo e filtro nessa troca, e Filtros em geral só quando trocar os filtros em geral. Sem marcar nada, é serviço comum e não mexe na troca nem na data de atualização."
+      :"Marque Óleo e/ou Filtro se este serviço for troca: a última troca e a próxima passam a contar deste KM e desta data. Sem marcar nada, é serviço comum e não mexe na troca nem na data de atualização."}</p>
     <button onclick="registrarServico()">Salvar serviço na linha do tempo</button>
     <h2 style="font-size:17px;margin:18px 0 4px">Linha do tempo</h2>
     ${hist.some(r=>r.conferir)?`<p style="color:#FDB022;font-weight:700">⚠️ ${hist.filter(r=>r.conferir).length} serviço(s) para conferir nesta moto, destacados abaixo.</p>`:""}
@@ -1069,7 +1152,7 @@ function desenharFicha(){
     ${hist.length ? hist.map(r=>`
       <div class="registro${r.conferir?" conferir":""}"><div class="topo"><div class="quando">${r.data?esc(fmtData(r.data)):"sem data"}${r.km!=null?" · "+fmt(r.km)+" km":""}${r.oficina?" · "+esc(r.oficina):""}${r.autorizacao?" · ofício "+esc(r.autorizacao):""}</div>
       <button class="lixo" title="Apagar registro" aria-label="Apagar registro" onclick="excluirRegistro('${esc(r.id||"")}')">🗑️</button></div>
-      <div class="texto">${r.conferir?`<span class="tag warn">⚠️ Conferir</span> `:""}${rotuloTrocaRegistro(r)?`<span class="tag ok">${esc(rotuloTrocaRegistro(r))}</span> `:""}${esc(r.texto)}</div>
+      <div class="texto">${r.conferir?`<span class="tag warn">⚠️ Conferir</span> `:""}${rotuloTrocaRegistro(r,v)?`<span class="tag ok">${esc(rotuloTrocaRegistro(r,v))}</span> `:""}${esc(r.texto)}</div>
       ${r.conferir&&r.motivo_conferir?`<div class="motivoConferir">${esc(r.motivo_conferir)}</div>`:""}</div>`).join("")
       : '<p class="aviso">Nenhum serviço registrado ainda. Trocas de óleo e filtro salvas pelos botões entram aqui sozinhas.</p>'}
   `;
@@ -1089,7 +1172,7 @@ function exportarVeiculo(){
     ["cartao_abastecimento",v.cartao_abastecimento||""],
     [],["data","km","servico","troca","oficina","conferir","motivo"],
     ...hist.map(r=>[fmtData(r.data),r.km??"",r.texto||"",
-      rotuloTrocaRegistro(r).toLowerCase().replace(/ /g,"_"),r.oficina||"",
+      rotuloTrocaRegistro(r,v).toLowerCase().replace(/ /g,"_"),r.oficina||"",
       r.conferir?"sim":"",r.motivo_conferir||""])
   ];
   const csv="\ufeff"+linhas.map(l=>l.map(csvCel).join(";")).join("\r\n");
@@ -1107,15 +1190,21 @@ function salvarCartao(){
    numa caixa na mao, aquela caixa para de seguir o texto: quem manda
    e a caixa que ele deixar marcada ao salvar. */
 function preMarcarTrocaServico(){
-  const det=detectarTrocaServico(document.getElementById("servTexto").value);
+  const v=frota.find(x=>x.prefixo===fichaPrefixo);
+  const det=(v && v.tipo==="VTR")
+    ? detectarTrocaServicoVtr(document.getElementById("servTexto").value)
+    : detectarTrocaServico(document.getElementById("servTexto").value);
   const co=document.getElementById("servTrocaOleo");
   const cf=document.getElementById("servTrocaFiltro");
   if(co && !co.dataset.manual) co.checked=!!det.oleo;
   if(cf && !cf.dataset.manual) cf.checked=!!det.filtro;
   caixaFiltroServico();
 }
-/* Filtro nunca e trocado sozinho: marcar Filtro marca Oleo junto. */
+/* Nas motos, filtro nunca e trocado sozinho: marcar Filtro marca
+   Oleo junto. Na viatura nao: filtros em geral sao outra troca. */
 function caixaFiltroServico(){
+  const v=frota.find(x=>x.prefixo===fichaPrefixo);
+  if(v && v.tipo==="VTR") return;
   const co=document.getElementById("servTrocaOleo");
   const cf=document.getElementById("servTrocaFiltro");
   if(co && cf && cf.checked) co.checked=true;
@@ -1143,7 +1232,8 @@ async function registrarServicoInterno(){
   // So filtro marcado conta como oleo e filtro: filtro nunca e sozinho.
   const det={oleo:document.getElementById("servTrocaOleo").checked,
              filtro:document.getElementById("servTrocaFiltro").checked};
-  const soFiltroMarcado=det.filtro && !det.oleo;
+  const ehVtr=v.tipo==="VTR";
+  const soFiltroMarcado=!ehVtr && det.filtro && !det.oleo;
   if(soFiltroMarcado) det.oleo=true;
   const reg=adicionarRegistro(v,{tipo:"servico", texto:texto, km:km,
     troca_oleo:!!det.oleo, troca_filtro:!!det.filtro,
@@ -1153,8 +1243,8 @@ async function registrarServicoInterno(){
   // So servico marcado como troca atualiza a ultima troca.
   const avisos=[];
   if(soFiltroMarcado) avisos.push("Filtro nunca é trocado sozinho: contei como óleo e filtro.");
-  for(const [campo,ultimo,origem,nome] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem","óleo"],
-                                           ["filtro","ultimo_filtro_km","ultimo_filtro_origem","filtro"]]){
+  for(const [campo,ultimo,origem,nome] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem",ehVtr?"óleo e filtro":"óleo"],
+                                           ["filtro","ultimo_filtro_km","ultimo_filtro_origem",ehVtr?"filtros em geral":"filtro"]]){
     if(!det[campo]) continue;
     if(km==null || !isFinite(km)){
       avisos.push("Não atualizei a última troca de "+nome+" porque o KM do serviço ficou em branco.");
@@ -1216,10 +1306,10 @@ function excluirRegistro(id){
   // Se o registro apagado era a fonte da ultima troca, recalcula pelos
   // servicos restantes. Sem nenhum restante, mantem o valor (seguro:
   // nao apaga alerta por acidente) e avisa para conferir na mao.
-  const det=marcacaoTrocaRegistro(r);
+  const det=marcacaoTrocaRegistro(r,v);
   const avisos=[];
-  for(const [campo,ultimo,origem,nome] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem","óleo"],
-                                           ["filtro","ultimo_filtro_km","ultimo_filtro_origem","filtro"]]){
+  for(const [campo,ultimo,origem,nome] of [["oleo","ultimo_oleo_km","ultimo_oleo_origem",v.tipo==="VTR"?"óleo e filtro":"óleo"],
+                                           ["filtro","ultimo_filtro_km","ultimo_filtro_origem",v.tipo==="VTR"?"filtros em geral":"filtro"]]){
     const eraFonte=det[campo] &&
       (v[origem]===id || (!v[origem] && r.km!=null && r.km===v[ultimo]));
     if(!eraFonte) continue;
@@ -1807,7 +1897,7 @@ function motosQuePerdemUltimaTroca(prep){
     const tinha=numeroKm(v.ultimo_oleo_km)!=null || numeroKm(v.ultimo_filtro_km)!=null;
     if(!tinha) continue;
     const restaTroca=(v.historico||[]).some(r=>!registroManual(r) &&
-      numeroKm(r.km)!=null && (marcacaoTrocaRegistro(r).oleo||marcacaoTrocaRegistro(r).filtro));
+      numeroKm(r.km)!=null && (marcacaoTrocaRegistro(r,v).oleo||marcacaoTrocaRegistro(r,v).filtro));
     const entraTroca=prep.novos.some(n=>n.veiculo===v && (n.servico.oleo||n.servico.filtro) &&
       numeroKm(n.servico.km)!=null);
     // Ultima troca digitada no campo (origem "manual", sem registro
@@ -1912,7 +2002,7 @@ function recalcularUltimaTrocaAposApagarManuais(v, apagados){
     const atual=numeroKm(v[ultimo]);
     const fonteApagada=idsApagados.has(v[origem]) ||
       (atual!=null && apagados.some(r=>numeroKm(r.km)===atual &&
-        marcacaoTrocaRegistro(r)[campo]) && (!cand || cand.km<atual) &&
+        marcacaoTrocaRegistro(r,v)[campo]) && (!cand || cand.km<atual) &&
         v[origem]!=="manual" && !(v.historico||[]).some(r=>r.id===v[origem]));
     if(!fonteApagada) continue;
     if(cand){ v[ultimo]=cand.km; v[origem]=cand.id; }
@@ -1922,7 +2012,7 @@ function recalcularUltimaTrocaAposApagarManuais(v, apagados){
   // que restaram. Sem fonte, fica sem data, sem inventar.
   if(dataValidaISO(v.km_data) &&
      apagados.some(r=>dataValidaISO(r.data)===dataValidaISO(v.km_data) &&
-       (marcacaoTrocaRegistro(r).oleo||marcacaoTrocaRegistro(r).filtro))){
+       (marcacaoTrocaRegistro(r,v).oleo||marcacaoTrocaRegistro(r,v).filtro))){
     delete v.km_data;
     const d=dataAtualizacaoKm(v);
     if(d) v.km_data=d;
@@ -2238,11 +2328,10 @@ if(typeof document!=="undefined"){
   document.getElementById("btnSalvarNovo").onclick=adicionarVeiculo;
   document.getElementById("btnCancelarNovo").onclick=()=>{ document.getElementById("formAdicionar").style.display="none"; };
   document.getElementById("btnIntervalos").onclick=()=>{ menuMais.style.display="none"; abrirIntervalos(); };
-  document.getElementById("btnSalvarIntervalos").onclick=salvarIntervalos;
   document.getElementById("btnCancelarIntervalos").onclick=()=>{ document.getElementById("formIntervalos").style.display="none"; };
   document.getElementById("btnPadraoIntervalos").onclick=()=>{
-    if(!confirm("Voltar todos os modelos ao padrão? XT660 3.000/6.000, Africa Twin 6.000/12.000, Falcon 2.500/5.000 e Viatura 5.000/10.000.")) return;
-    aplicarIntervalos(JSON.parse(JSON.stringify(PARAMS_PADRAO)));
+    if(!confirm("Voltar todos os modelos ao padrão? XT660 óleo 3.000/filtro 6.000, Africa Twin óleo 6.000/filtro 12.000, Falcon óleo 2.500/filtro 5.000 e Viatura óleo e filtro 5.000/filtros em geral 10.000.")) return;
+    aplicarIntervalos(JSON.parse(JSON.stringify(PARAMS_PADRAO)), true);
   };
   document.getElementById("btnConfirmar").onclick=()=>{
     if(!previa) return;
@@ -2290,56 +2379,99 @@ if(typeof document!=="undefined"){
 }
 
 
-/* ===== Intervalos de troca editaveis por modelo ===== */
-function abrirIntervalos(){
+/* ===== Intervalos de troca por modelo: fixos, lapis para editar =====
+   Pedido de Cristiano em 24/12/2026: os valores ficam fixos, so
+   mostrando, com um lapis ao lado de cada modelo. So ao clicar no
+   lapis os campos DAQUELE modelo ficam editaveis, com Salvar e
+   Cancelar. Sem clicar, nada muda sem querer. */
+let modeloEditandoIntervalo=null;
+function rotulosIntervalo(m){
+  return m==="VTR" ? ["Óleo e filtro (km)","Filtros em geral (km)"]
+                   : ["Óleo a cada (km)","Filtro a cada (km)"];
+}
+function desenharIntervalos(){
   const campos=document.getElementById("intervalosCampos");
-  campos.innerHTML=MODELOS.map(m=>`
-    <div class="modeloIntervalo"><b>${NOME_MODELO[m]}</b>
+  campos.innerHTML=MODELOS.map(m=>{
+    const chave=m.replace(/\s/g,"_");
+    const rot=rotulosIntervalo(m);
+    const editando=modeloEditandoIntervalo===m;
+    const corpo=editando?`
       <div class="dois">
-        <div><label>Óleo a cada (km)</label>
-        <input type="number" inputmode="numeric" min="1" id="intOleo_${m.replace(/\s/g,"_")}" value="${PARAMS[m].oleo}"></div>
-        <div><label>Filtro a cada (km)</label>
-        <input type="number" inputmode="numeric" min="1" id="intFiltro_${m.replace(/\s/g,"_")}" value="${PARAMS[m].filtro}"></div>
+        <div><label>${rot[0]}</label>
+        <input type="number" inputmode="numeric" min="1" id="intOleo_${chave}" value="${PARAMS[m].oleo}"></div>
+        <div><label>${rot[1]}</label>
+        <input type="number" inputmode="numeric" min="1" id="intFiltro_${chave}" value="${PARAMS[m].filtro}"></div>
       </div>
-    </div>`).join("");
+      <div class="acoesModelo">
+        <button onclick="salvarIntervaloModelo('${m}')">Salvar</button>
+        <button class="sec" onclick="cancelarIntervaloModelo()">Cancelar</button>
+      </div>`
+    :`
+      <div class="dois">
+        <div><label>${rot[0]}</label><div class="valorFixo num">${fmt(PARAMS[m].oleo)} km</div></div>
+        <div><label>${rot[1]}</label><div class="valorFixo num">${fmt(PARAMS[m].filtro)} km</div></div>
+      </div>`;
+    return `<div class="modeloIntervalo">
+      <div class="modeloTopo"><b>${NOME_MODELO[m]}</b>
+      ${editando?"":`<button class="lapis" title="Editar intervalos: ${NOME_MODELO[m]}" aria-label="Editar intervalos: ${NOME_MODELO[m]}" onclick="editarIntervaloModelo('${m}')">✏️</button>`}
+      </div>${corpo}
+    </div>`;
+  }).join("");
+}
+function abrirIntervalos(){
+  modeloEditandoIntervalo=null;
+  desenharIntervalos();
   document.getElementById("intervalosAviso").style.display="none";
   const form=document.getElementById("formIntervalos");
   form.style.display="block";
   form.scrollIntoView({behavior:"smooth"});
 }
-function lerCamposIntervalos(){
-  const novos={};
-  for(const m of MODELOS){
-    const chave=m.replace(/\s/g,"_");
-    const oleo=parseInt(String(document.getElementById("intOleo_"+chave).value).replace(/\D/g,""),10);
-    const filtro=parseInt(String(document.getElementById("intFiltro_"+chave).value).replace(/\D/g,""),10);
-    if(!(oleo>0) || !(filtro>0)) return {erro:NOME_MODELO[m]};
-    novos[m]={oleo:oleo,filtro:filtro};
-  }
-  return {novos:novos};
+function editarIntervaloModelo(m){
+  // Abrir outro modelo fecha o anterior sem salvar o que nao foi salvo.
+  modeloEditandoIntervalo=m;
+  document.getElementById("intervalosAviso").style.display="none";
+  desenharIntervalos();
+  const campo=document.getElementById("intOleo_"+m.replace(/\s/g,"_"));
+  if(campo){ campo.focus(); campo.select(); }
 }
-async function aplicarIntervalos(novos){
+function cancelarIntervaloModelo(){
+  modeloEditandoIntervalo=null;
+  document.getElementById("intervalosAviso").style.display="none";
+  desenharIntervalos();
+}
+async function aplicarIntervalos(novos, manterAberto){
   PARAMS=validarIntervalos(novos);
   const ok=await salvar();
   desenhar();
   if(fichaPrefixo) desenharFicha();
-  document.getElementById("formIntervalos").style.display="none";
+  modeloEditandoIntervalo=null;
+  if(manterAberto) desenharIntervalos();
+  else document.getElementById("formIntervalos").style.display="none";
   alert(ok
-    ? "Intervalos salvos. A próxima troca de cada moto já foi recalculada."
+    ? "Intervalos salvos. A próxima troca de cada veículo já foi recalculada."
     : "Intervalos mudados neste aparelho, mas a gravação na conta falhou. Confira a internet e salve de novo.");
+  return ok;
 }
-function salvarIntervalos(){
-  const lido=lerCamposIntervalos();
-  if(lido.erro){ alert("Confira os valores de "+lido.erro+": óleo e filtro precisam ser números maiores que zero. Nada foi gravado."); return; }
-  const foraDoDobro=MODELOS.filter(m=>lido.novos[m].filtro!==2*lido.novos[m].oleo);
-  if(foraDoDobro.length){
+function salvarIntervaloModelo(m){
+  const chave=m.replace(/\s/g,"_");
+  const oleo=parseInt(String(document.getElementById("intOleo_"+chave).value).replace(/\D/g,""),10);
+  const filtro=parseInt(String(document.getElementById("intFiltro_"+chave).value).replace(/\D/g,""),10);
+  if(!(oleo>0) || !(filtro>0)){
+    alert("Confira os valores de "+NOME_MODELO[m]+": os dois precisam ser números maiores que zero. Nada foi gravado.");
+    return;
+  }
+  /* Viatura fora do aviso do dobro: nela os dois intervalos sao
+     trocas diferentes (oleo e filtro / filtros em geral). */
+  if(m!=="VTR" && filtro!==2*oleo){
     const aviso=document.getElementById("intervalosAviso");
-    aviso.textContent="⚠️ Em "+foraDoDobro.map(m=>NOME_MODELO[m]).join(", ")+
+    aviso.textContent="⚠️ Em "+NOME_MODELO[m]+
       " o filtro não é o dobro do óleo. A alternância só óleo → óleo e filtro foi feita para o dobro; com outro valor, óleo e filtro vencem cada um pelo seu intervalo.";
     aviso.style.display="block";
-    if(!confirm("O filtro não é o dobro do óleo em: "+foraDoDobro.map(m=>NOME_MODELO[m]).join(", ")+".\n\nA alternância só óleo → óleo e filtro foi feita para o dobro. Com outro valor, cada um vence pelo seu intervalo.\n\nSalvar assim mesmo?")) return;
+    if(!confirm("O filtro não é o dobro do óleo em: "+NOME_MODELO[m]+".\n\nA alternância só óleo → óleo e filtro foi feita para o dobro. Com outro valor, cada um vence pelo seu intervalo.\n\nSalvar assim mesmo?")) return;
   }
-  aplicarIntervalos(lido.novos);
+  const novos=JSON.parse(JSON.stringify(PARAMS));
+  novos[m]={oleo:oleo,filtro:filtro};
+  aplicarIntervalos(novos, true);
 }
 
 // ---- Login e nuvem (Firebase) ----
