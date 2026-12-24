@@ -72,7 +72,10 @@
   .aviso{color:var(--mut);font-size:13px;line-height:1.5}
   .lixo{background:none;color:var(--mut);width:auto;padding:2px 6px;margin:0;font-size:15px;opacity:.55}
   .editavel{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0}
-  #formAdicionar{display:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:10px 0}
+  #formAdicionar,#formIntervalos{display:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:10px 0}
+  .modeloIntervalo{border-top:1px solid var(--line);padding:10px 0 4px;margin-top:10px}
+  .modeloIntervalo b{font-size:15px}
+  #intervalosAviso{color:#FDB022;font-size:13px;line-height:1.5;display:none;margin-top:8px}
   #filtros{display:flex;gap:6px;margin:10px 0 4px}
   .filtro{flex:1 1 0;width:auto;min-width:0;white-space:nowrap;background:var(--card);color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:10px 2px;font-size:12.5px;margin:0;overflow:hidden}
   .filtro[data-filtro="Todas"]{flex:.8 1 0}
@@ -180,6 +183,16 @@
     <button class="sec" id="btnCancelarNovo">Cancelar</button>
   </section>
 
+  <section id="formIntervalos">
+    <b>Intervalos de troca por modelo</b>
+    <p class="aviso">Mude de quantos em quantos km cada modelo troca óleo e filtro. Vale para todas as motos daquele modelo e recalcula a próxima troca na hora.</p>
+    <div id="intervalosCampos"></div>
+    <p id="intervalosAviso"></p>
+    <button id="btnSalvarIntervalos">Salvar intervalos</button>
+    <button class="sec" id="btnPadraoIntervalos">Voltar ao padrão</button>
+    <button class="sec" id="btnCancelarIntervalos">Cancelar</button>
+  </section>
+
   <input type="search" id="busca" placeholder="Buscar por prefixo ou placa">
   <div id="filtros">
     <button class="filtro ativo" data-filtro="Todas">Todas</button>
@@ -221,6 +234,7 @@ Crie a lista das suas unidades. É uma vez só.<br><br>
     <b>Mais opções</b>
     <p class="aviso" id="contaAtual" style="margin:4px 0 8px"></p>
     <button class="sec" id="btnAdicionar">➕ Adicionar veículo</button>
+    <button class="sec" id="btnIntervalos">🔧 Intervalos de troca</button>
     <button class="sec" id="btnImportarServicos">📥 Importar serviços</button>
     <input type="file" id="arquivoServicos" accept="application/json,.json" style="display:none">
     <button class="sec" id="btnExportar">Exportar planilha (CSV)</button>
@@ -237,12 +251,29 @@ Crie a lista das suas unidades. É uma vez só.<br><br>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 "use strict";
-const PARAMS = {"XT660":{oleo:3000,filtro:6000},"Africa Twin":{oleo:6000,filtro:12000},"VTR":{oleo:5000,filtro:10000},"Falcon":{oleo:2500,filtro:5000}};
+const PARAMS_PADRAO = {"XT660":{oleo:3000,filtro:6000},"Africa Twin":{oleo:6000,filtro:12000},"Falcon":{oleo:2500,filtro:5000},"VTR":{oleo:5000,filtro:10000}};
+const MODELOS = ["XT660","Africa Twin","Falcon","VTR"];
+const NOME_MODELO = {"XT660":"XT660","Africa Twin":"Africa Twin","Falcon":"Falcon","VTR":"Viatura (VTR)"};
+/* Intervalos editaveis por modelo (pedido de Cristiano em 24/12/2026):
+   ele muda em Mais > Intervalos de troca; fica gravado no aparelho e
+   na conta dele, valendo para todas as motos daquele modelo. */
+function validarIntervalos(obj){
+  const out=JSON.parse(JSON.stringify(PARAMS_PADRAO));
+  if(obj && typeof obj==="object")
+    for(const m of MODELOS){
+      const o=parseInt(obj[m]&&obj[m].oleo,10), f=parseInt(obj[m]&&obj[m].filtro,10);
+      if(o>0) out[m].oleo=o;
+      if(f>0) out[m].filtro=f;
+    }
+  return out;
+}
+let PARAMS = JSON.parse(JSON.stringify(PARAMS_PADRAO));
 const MARGEM = 500;
 const BASE = [];
 
 const CHAVE = "raioFrotaV1";
 let frota = carregar();
+try{ const iv=localStorage.getItem(CHAVE+"Intervalos"); if(iv) PARAMS=validarIntervalos(JSON.parse(iv)); }catch(e){}
 let previa = null;
 
 function carregar(){
@@ -266,9 +297,10 @@ function avisarFalhaGravacao(msg){
 function salvar(){
   let localOk=true;
   try{ localStorage.setItem(CHAVE, JSON.stringify(frota));
+    localStorage.setItem(CHAVE+"Intervalos", JSON.stringify(PARAMS));
     if(ultimaDocData) localStorage.setItem(CHAVE+"DocData", ultimaDocData);
     if(backupImportacao) localStorage.setItem(CHAVE+"Backup", JSON.stringify(backupImportacao));
-    else localStorage.removeItem(CHAVE+"Backup"); }
+    else localStorage.removeItem(CHAVE+"Backup"); localStorage.removeItem(CHAVE+"Intervalos"); }
   catch(e){ localOk=false; }
   const bd=document.getElementById("btnDesfazer");
   if(bd) bd.style.display=backupImportacao?"block":"none";
@@ -278,7 +310,7 @@ function salvar(){
   }
   // JSON ida-e-volta tira valores undefined, que a nuvem recusa inteiros
   // (uma recusa dessas derrubava a gravacao de tudo, em silencio).
-  const pacote=JSON.parse(JSON.stringify({veiculos:frota,
+  const pacote=JSON.parse(JSON.stringify({veiculos:frota, intervalos:PARAMS,
     ultimaImportacao:ultimaDocData||null,
     backupImportacao:backupImportacao||null,
     atualizado:new Date().toISOString()}));
@@ -378,15 +410,28 @@ function proximaTroca(v){
   }
   if(ultimaTipo==="so_oleo"){
     const prox=ultimaKm+par.oleo;
-    return {km:prox, oQue:"oleo_filtro", proxOleo:prox, proxFiltro:prox,
+    /* Padrao (filtro = dobro do oleo): filtro vence junto com o oleo.
+       Se ele mudar para filtro diferente do dobro, cada um conta pelo
+       seu intervalo: filtro vence em ultimo filtro + intervalo dele. */
+    let proxFiltro=prox;
+    if(par.filtro!==2*par.oleo && filtro!=null) proxFiltro=filtro+par.filtro;
+    const km=Math.min(prox,proxFiltro);
+    return {km:km, oQue:proxFiltro<=prox?"oleo_filtro":"so_oleo",
+      proxOleo:prox, proxFiltro:proxFiltro,
       ultimaTipo:ultimaTipo, ultimaKm:ultimaKm,
-      texto:"Próxima: óleo e filtro em "+fmt(prox)+" km"};
+      texto:proxFiltro<=prox
+        ? "Próxima: óleo e filtro em "+fmt(km)+" km"
+        : "Próxima: só óleo em "+fmt(prox)+" km"};
   }
   if(ultimaTipo==="oleo_filtro"){
     const proxOleo=ultimaKm+par.oleo, proxFiltro=ultimaKm+par.filtro;
-    return {km:proxOleo, oQue:"so_oleo", proxOleo:proxOleo, proxFiltro:proxFiltro,
+    const km=Math.min(proxOleo,proxFiltro);
+    return {km:km, oQue:proxFiltro<=proxOleo?"oleo_filtro":"so_oleo",
+      proxOleo:proxOleo, proxFiltro:proxFiltro,
       ultimaTipo:ultimaTipo, ultimaKm:ultimaKm,
-      texto:"Próxima: só óleo em "+fmt(proxOleo)+" km"};
+      texto:proxFiltro<=proxOleo
+        ? "Próxima: óleo e filtro em "+fmt(km)+" km"
+        : "Próxima: só óleo em "+fmt(proxOleo)+" km"};
   }
   return {km:null, oQue:null, proxOleo:null, proxFiltro:null,
     ultimaTipo:null, ultimaKm:null,
@@ -2192,6 +2237,13 @@ if(typeof document!=="undefined"){
   };
   document.getElementById("btnSalvarNovo").onclick=adicionarVeiculo;
   document.getElementById("btnCancelarNovo").onclick=()=>{ document.getElementById("formAdicionar").style.display="none"; };
+  document.getElementById("btnIntervalos").onclick=()=>{ menuMais.style.display="none"; abrirIntervalos(); };
+  document.getElementById("btnSalvarIntervalos").onclick=salvarIntervalos;
+  document.getElementById("btnCancelarIntervalos").onclick=()=>{ document.getElementById("formIntervalos").style.display="none"; };
+  document.getElementById("btnPadraoIntervalos").onclick=()=>{
+    if(!confirm("Voltar todos os modelos ao padrão? XT660 3.000/6.000, Africa Twin 6.000/12.000, Falcon 2.500/5.000 e Viatura 5.000/10.000.")) return;
+    aplicarIntervalos(JSON.parse(JSON.stringify(PARAMS_PADRAO)));
+  };
   document.getElementById("btnConfirmar").onclick=()=>{
     if(!previa) return;
     if(previaExemplo){ alert("Isso e so um exemplo, nada foi gravado."); previa=null; previaExemplo=false; document.getElementById("previa").style.display="none"; return; }
@@ -2235,6 +2287,59 @@ if(typeof document!=="undefined"){
     a.download="frota-raio.csv"; a.click(); URL.revokeObjectURL(a.href);
   };
   desenhar();
+}
+
+
+/* ===== Intervalos de troca editaveis por modelo ===== */
+function abrirIntervalos(){
+  const campos=document.getElementById("intervalosCampos");
+  campos.innerHTML=MODELOS.map(m=>`
+    <div class="modeloIntervalo"><b>${NOME_MODELO[m]}</b>
+      <div class="dois">
+        <div><label>Óleo a cada (km)</label>
+        <input type="number" inputmode="numeric" min="1" id="intOleo_${m.replace(/\s/g,"_")}" value="${PARAMS[m].oleo}"></div>
+        <div><label>Filtro a cada (km)</label>
+        <input type="number" inputmode="numeric" min="1" id="intFiltro_${m.replace(/\s/g,"_")}" value="${PARAMS[m].filtro}"></div>
+      </div>
+    </div>`).join("");
+  document.getElementById("intervalosAviso").style.display="none";
+  const form=document.getElementById("formIntervalos");
+  form.style.display="block";
+  form.scrollIntoView({behavior:"smooth"});
+}
+function lerCamposIntervalos(){
+  const novos={};
+  for(const m of MODELOS){
+    const chave=m.replace(/\s/g,"_");
+    const oleo=parseInt(String(document.getElementById("intOleo_"+chave).value).replace(/\D/g,""),10);
+    const filtro=parseInt(String(document.getElementById("intFiltro_"+chave).value).replace(/\D/g,""),10);
+    if(!(oleo>0) || !(filtro>0)) return {erro:NOME_MODELO[m]};
+    novos[m]={oleo:oleo,filtro:filtro};
+  }
+  return {novos:novos};
+}
+async function aplicarIntervalos(novos){
+  PARAMS=validarIntervalos(novos);
+  const ok=await salvar();
+  desenhar();
+  if(fichaPrefixo) desenharFicha();
+  document.getElementById("formIntervalos").style.display="none";
+  alert(ok
+    ? "Intervalos salvos. A próxima troca de cada moto já foi recalculada."
+    : "Intervalos mudados neste aparelho, mas a gravação na conta falhou. Confira a internet e salve de novo.");
+}
+function salvarIntervalos(){
+  const lido=lerCamposIntervalos();
+  if(lido.erro){ alert("Confira os valores de "+lido.erro+": óleo e filtro precisam ser números maiores que zero. Nada foi gravado."); return; }
+  const foraDoDobro=MODELOS.filter(m=>lido.novos[m].filtro!==2*lido.novos[m].oleo);
+  if(foraDoDobro.length){
+    const aviso=document.getElementById("intervalosAviso");
+    aviso.textContent="⚠️ Em "+foraDoDobro.map(m=>NOME_MODELO[m]).join(", ")+
+      " o filtro não é o dobro do óleo. A alternância só óleo → óleo e filtro foi feita para o dobro; com outro valor, óleo e filtro vencem cada um pelo seu intervalo.";
+    aviso.style.display="block";
+    if(!confirm("O filtro não é o dobro do óleo em: "+foraDoDobro.map(m=>NOME_MODELO[m]).join(", ")+".\n\nA alternância só óleo → óleo e filtro foi feita para o dobro. Com outro valor, cada um vence pelo seu intervalo.\n\nSalvar assim mesmo?")) return;
+  }
+  aplicarIntervalos(lido.novos);
 }
 
 // ---- Login e nuvem (Firebase) ----
@@ -2294,6 +2399,10 @@ if(typeof document!=="undefined"){
       const snap=await window._docFrota.get();
       if(snap.exists && snap.data().ultimaImportacao) ultimaDocData=snap.data().ultimaImportacao;
       if(snap.exists && snap.data().backupImportacao) backupImportacao=snap.data().backupImportacao;
+      if(snap.exists && snap.data().intervalos){
+        PARAMS=validarIntervalos(snap.data().intervalos);
+        try{ localStorage.setItem(CHAVE+"Intervalos", JSON.stringify(PARAMS)); }catch(e){}
+      }
       if(snap.exists && snap.data().veiculos && snap.data().veiculos.length){
         /* Nuvem NAO apaga o aparelho: servico salvo aqui que ainda nao
            subiu (gravacao na conta falhou) entra na mescla pela uniao
